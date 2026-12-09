@@ -1,6 +1,11 @@
 // Ambience sounds, generated live by the phone (no audio files, no licences needed).
 export const Snd = { ctx:null, on:false, nodes:[], iv:[], sleepT:0, volume:.6, sleepMin:0, onStop:null,
- start(k){ try{ this.stop(); const C = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)()); C.resume();
+ start(k){ try{ this.stop();
+  // iPhone: play through the silent switch, like a music app
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
+  if (!this.unlock){ this.unlock = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='); this.unlock.loop = true; }
+  this.unlock.play().catch(()=>{});
+  const C = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)()); C.resume();
   const master = C.createGain(); master.gain.value = this.volume*.9; master.connect(C.destination); this.master = master;
   const noise = type => { const len=C.sampleRate*4, b=C.createBuffer(1,len,C.sampleRate), d=b.getChannelData(0); let l=0; for(let i=0;i<len;i++){ const w=Math.random()*2-1; if(type==='brown'){ l=(l+.02*w)/1.02; d[i]=l*3.5 } else d[i]=w*.5 } const s=C.createBufferSource(); s.buffer=b; s.loop=true; s.start(); this.nodes.push(s); return s };
   const chain = (src,ft,f,q,g,lr,ld) => { const fl=C.createBiquadFilter(); fl.type=ft; fl.frequency.value=f; fl.Q.value=q||.7; const gn=C.createGain(); gn.gain.value=g; src.connect(fl).connect(gn).connect(master); if(lr){ const o=C.createOscillator(), og=C.createGain(); o.frequency.value=lr; og.gain.value=ld; o.connect(og).connect(gn.gain); o.start(); this.nodes.push(o) } this.nodes.push(fl,gn); return gn };
@@ -15,6 +20,6 @@ export const Snd = { ctx:null, on:false, nodes:[], iv:[], sleepT:0, volume:.6, s
   if(k==='hearth'){chain(noise('brown'),'lowpass',300,.7,.6,.4,.1);every(crack,40,420)}
   if(k==='night'){chain(noise('white'),'bandpass',500,.5,.12,.06,.06);every(()=>{for(let i=0;i<3;i++)setTimeout(()=>blip(4600,4500,.04,.035,'triangle'),i*70)},500,1100)}
   this.on = true; this.timer(); return true } catch(e){ return false } },
- stop(){ this.nodes.forEach(n=>{ try{ n.stop && n.stop() }catch(e){} try{ n.disconnect() }catch(e){} }); this.nodes=[]; this.iv.forEach(i=> i && i.stop ? i.stop() : clearTimeout(i)); this.iv=[]; if(this.master) this.master.disconnect(); this.on=false; clearTimeout(this.sleepT) },
+ stop(){ this.nodes.forEach(n=>{ try{ n.stop && n.stop() }catch(e){} try{ n.disconnect() }catch(e){} }); this.nodes=[]; this.iv.forEach(i=> i && i.stop ? i.stop() : clearTimeout(i)); this.iv=[]; if(this.master) this.master.disconnect(); if(this.unlock) this.unlock.pause(); this.on=false; clearTimeout(this.sleepT) },
  setVolume(v){ this.volume=v; if(this.master) this.master.gain.value=v*.9 },
  timer(){ clearTimeout(this.sleepT); if(this.on && this.sleepMin) this.sleepT=setTimeout(()=>{ this.stop(); this.onStop && this.onStop() }, this.sleepMin*60e3) } };

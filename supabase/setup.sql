@@ -155,6 +155,13 @@ revoke update on public.posts, public.reactions, public.personal_prayers from an
 revoke select on public.personal_prayers, public.reactions from anon, authenticated;
 revoke all on public.journal_entries, public.profiles_private, public.profiles, public.posts, public.reactions, public.personal_prayers from anon;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles, public.profiles_private, public.journal_entries to authenticated;
+grant insert, delete on public.posts, public.reactions to authenticated;
+grant insert on public.personal_prayers to authenticated;
+grant select on public.verses to anon, authenticated;
+revoke update on public.profiles from authenticated;
+grant update (name, photo, fig, theme, onboarded, deactivated) on public.profiles to authenticated;
 grant usage on all sequences in schema public to authenticated;
 
 -- ---------- The feeds ----------
