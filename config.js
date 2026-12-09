@@ -3,6 +3,6 @@
 // Both are safe to be public. NEVER paste the service_role / secret key here.
 window.APP_CONFIG = {
   appName: 'Gratitude',
-  supabaseUrl: 'PASTE_PROJECT_URL_HERE',
-  supabaseKey: 'PASTE_ANON_KEY_HERE'
+  supabaseUrl: 'https://frfpvtgdhivofocgxpib.supabase.co',
+  supabaseKey: 'sb_publishable_LWl2qT2U5SNFqP_DwnAqKg_3tD2q-7j'
 };
