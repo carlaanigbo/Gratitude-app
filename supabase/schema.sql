@@ -1,0 +1,190 @@
+-- Gratitude app: database setup for Supabase.
+-- Paste this whole file into Supabase > SQL Editor > New query, then press Run.
+-- It is safe to run again: it only creates what is missing and replaces functions.
+
+-- Time zone used for "the gratitude feed starts fresh on the 1st of each month".
+create or replace function public.app_tz() returns text language sql immutable as $$ select 'Europe/London' $$;
+
+-- ---------- Profiles (what other members can see) ----------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  name text not null default 'Friend' check (char_length(name) between 1 and 30),
+  photo text check (photo is null or char_length(photo) < 40000),   -- small JPEG as a data URL
+  fig smallint not null default 0 check (fig between 0 and 11),      -- biblical avatar
+  theme text not null default 'forest' check (theme in ('forest','waters','rain','shore','garden','hearth','night')),
+  onboarded boolean not null default false,
+  deactivated boolean not null default false,
+  created_at timestamptz not null default now()
+);
+-- Private details (only the member and the admin sheet can see these)
+create table if not exists public.profiles_private (
+  id uuid primary key references auth.users(id) on delete cascade,
+  phone text check (phone is null or char_length(phone) <= 30)
+);
+
+-- Create both rows automatically when someone signs up.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, name)
+  values (new.id, coalesce(nullif(left(trim(new.raw_user_meta_data->>'name'), 30), ''), 'Friend'))
+  on conflict (id) do nothing;
+  insert into public.profiles_private (id, phone)
+  values (new.id, nullif(left(trim(new.raw_user_meta_data->>'phone'), 30), ''))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------- Posts: gratitude feed and prayer wall ----------
+create table if not exists public.posts (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('gratitude','prayer')),
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  anon boolean not null default false,
+  text text not null check (char_length(trim(text)) between 1 and 280),
+  created_at timestamptz not null default now()
+);
+create index if not exists posts_kind_created on public.posts (kind, created_at desc);
+
+create table if not exists public.reactions (
+  post_id bigint not null references public.posts(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+
+-- Gentle limit against spam: 20 posts a day per member.
+create or replace function public.posts_limit() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.posts where user_id = new.user_id and created_at > now() - interval '24 hours') >= 20 then
+    raise exception 'You have shared a lot today. Please try again tomorrow.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists posts_limit on public.posts;
+create trigger posts_limit before insert on public.posts for each row execute function public.posts_limit();
+
+-- ---------- Journal: private, kept forever ----------
+create table if not exists public.journal_entries (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day date not null,
+  text text not null default '' check (char_length(text) <= 20000),
+  stickers jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+
+-- ---------- Personal prayer requests (answered on WhatsApp) ----------
+create table if not exists public.personal_prayers (
+  id bigint generated always as identity primary key,
+  user_id uuid default auth.uid() references auth.users(id) on delete set null,
+  name text not null check (char_length(name) between 1 and 60),
+  whatsapp text not null check (char_length(whatsapp) between 8 and 30),
+  message text not null check (char_length(trim(message)) between 1 and 280),
+  best_time text not null default 'Any time' check (char_length(best_time) <= 20),
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Daily verses (one per day, same every year) ----------
+create table if not exists public.verses (
+  month smallint not null check (month between 1 and 12),
+  day smallint not null check (day between 1 and 31),
+  theme text not null,
+  reference text not null,
+  text text not null,
+  reflection text not null default '',
+  primary key (month, day)
+);
+
+-- ---------- Security rules (Row Level Security) ----------
+alter table public.profiles enable row level security;
+alter table public.profiles_private enable row level security;
+alter table public.posts enable row level security;
+alter table public.reactions enable row level security;
+alter table public.journal_entries enable row level security;
+alter table public.personal_prayers enable row level security;
+alter table public.verses enable row level security;
+
+drop policy if exists "members see profiles" on public.profiles;
+create policy "members see profiles" on public.profiles for select to authenticated using (true);
+drop policy if exists "edit own profile" on public.profiles;
+create policy "edit own profile" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+drop policy if exists "own private details" on public.profiles_private;
+create policy "own private details" on public.profiles_private for all to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+-- Posts are read only through get_feed() so anonymous authors stay hidden.
+drop policy if exists "write own posts" on public.posts;
+create policy "write own posts" on public.posts for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "remove own posts" on public.posts;
+create policy "remove own posts" on public.posts for delete to authenticated using (user_id = auth.uid());
+
+drop policy if exists "react" on public.reactions;
+create policy "react" on public.reactions for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "unreact" on public.reactions;
+create policy "unreact" on public.reactions for delete to authenticated using (user_id = auth.uid());
+
+drop policy if exists "own journal" on public.journal_entries;
+create policy "own journal" on public.journal_entries for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "send personal prayer" on public.personal_prayers;
+create policy "send personal prayer" on public.personal_prayers for insert to authenticated with check (user_id = auth.uid());
+
+drop policy if exists "anyone reads verses" on public.verses;
+create policy "anyone reads verses" on public.verses for select to anon, authenticated using (true);
+
+-- Column-level protection: members cannot change these flags or ids themselves.
+revoke update on public.profiles from authenticated;
+grant update (name, photo, fig, theme, onboarded, deactivated) on public.profiles to authenticated;
+revoke select on public.posts from anon, authenticated;
+revoke update on public.posts, public.reactions, public.personal_prayers from anon, authenticated;
+revoke select on public.personal_prayers, public.reactions from anon, authenticated;
+revoke all on public.journal_entries, public.profiles_private, public.profiles, public.posts, public.reactions, public.personal_prayers from anon;
+
+grant usage on all sequences in schema public to authenticated;
+
+-- ---------- The feeds ----------
+create or replace function public.get_feed(p_kind text)
+returns table (id bigint, text text, created_at timestamptz, anon boolean, author uuid,
+               reactions integer, reacted boolean, mine boolean)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.text, p.created_at, p.anon,
+         case when p.anon then null else p.user_id end,
+         (select count(*) from public.reactions r where r.post_id = p.id)::int,
+         exists (select 1 from public.reactions r where r.post_id = p.id and r.user_id = auth.uid()),
+         p.user_id = auth.uid()
+  from public.posts p
+  join public.profiles pr on pr.id = p.user_id
+  where p.kind = p_kind
+    and not pr.deactivated
+    and case p_kind
+          when 'prayer' then p.created_at > now() - interval '24 hours'
+          else p.created_at >= (date_trunc('month', now() at time zone public.app_tz()) at time zone public.app_tz())
+        end
+  order by p.created_at desc
+  limit 300
+$$;
+revoke execute on function public.get_feed(text) from public, anon;
+grant execute on function public.get_feed(text) to authenticated;
+
+-- ---------- Tidy-up: remove expired posts every night ----------
+create or replace function public.cleanup_expired() returns void
+language sql security definer set search_path = public as $$
+  delete from public.posts where kind = 'prayer' and created_at < now() - interval '24 hours';
+  delete from public.posts where kind = 'gratitude'
+    and created_at < (date_trunc('month', now() at time zone public.app_tz()) at time zone public.app_tz());
+$$;
+revoke execute on function public.cleanup_expired() from public, anon, authenticated;
+
+do $$
+begin
+  create extension if not exists pg_cron;
+  perform cron.unschedule(jobid) from cron.job where jobname = 'gratitude-cleanup';
+  perform cron.schedule('gratitude-cleanup', '17 * * * *', 'select public.cleanup_expired()');
+exception when others then
+  raise notice 'pg_cron is not available, expired posts are still hidden by the app: %', sqlerrm;
+end $$;

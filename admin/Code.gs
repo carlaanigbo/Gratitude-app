@@ -1,0 +1,163 @@
+/**
+ * Gratitude app: admin Google Sheet.
+ * Paste this whole file into Extensions > Apps Script (replacing what is there), save, then reload the Sheet.
+ * A new menu "Gratitude admin" appears. Start with "1. Connect to the app".
+ *
+ * What it does
+ *  - Gratitude / Prayer wall tabs: see every live post (with the real name, even for anonymous posts),
+ *    tick "Delete?" and choose "Delete ticked posts" to remove offensive posts from the app.
+ *  - Personal prayer tab: new requests arrive every 10 minutes and you get an email. Tap the WhatsApp
+ *    link to start the chat. Tick "Done?" and choose "Close ticked requests": the number is deleted.
+ *  - Verses tab: the 366 daily verses. Edit any cell, then choose "Upload verses to the app".
+ *  - Archive tab: one line per day with simple counts (no private details), kept for good.
+ *
+ * Keep this Sheet private. It holds the app's secret key in Script properties.
+ */
+
+var TZ = 'Europe/London';
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Gratitude admin')
+    .addItem('1. Connect to the app', 'connect')
+    .addSeparator()
+    .addItem('Refresh posts', 'refreshPosts')
+    .addItem('Delete ticked posts', 'deleteTicked')
+    .addSeparator()
+    .addItem('Check for personal prayer requests', 'syncPersonal')
+    .addItem('Close ticked requests', 'closeDone')
+    .addSeparator()
+    .addItem('Load verses from the app', 'loadVerses')
+    .addItem('Upload verses to the app', 'uploadVerses')
+    .addToUi();
+}
+
+// ---------- connection ----------
+function connect() {
+  var ui = SpreadsheetApp.getUi();
+  var u = ui.prompt('Connect to the app (1 of 2)', 'Paste the Supabase Project URL (it looks like https://abcd.supabase.co):', ui.ButtonSet.OK_CANCEL);
+  if (u.getSelectedButton() !== ui.Button.OK) return;
+  var k = ui.prompt('Connect to the app (2 of 2)', 'Paste the SECRET key (Supabase > Project Settings > API Keys > secret, or the legacy service_role key). It stays inside this Sheet.', ui.ButtonSet.OK_CANCEL);
+  if (k.getSelectedButton() !== ui.Button.OK) return;
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('URL', u.getResponseText().trim().replace(/\/+$/, ''));
+  props.setProperty('KEY', k.getResponseText().trim());
+  try { api('get', 'verses?select=month&limit=1'); } catch (e) { ui.alert('Could not connect: ' + e.message + '\n\nPlease check the URL and key and try again.'); return; }
+  setupTabs();
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncPersonal').timeBased().everyMinutes(10).create();
+  ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
+  loadVerses(); refreshPosts(); syncPersonal();
+  ui.alert('Connected. New personal prayer requests will be checked every 10 minutes and emailed to ' + Session.getEffectiveUser().getEmail() + '.');
+}
+
+function api(method, path, body, extraHeaders) {
+  var p = PropertiesService.getScriptProperties(), key = p.getProperty('KEY'), url = p.getProperty('URL');
+  if (!key || !url) throw new Error('Not connected yet. Choose "1. Connect to the app" first.');
+  var headers = { apikey: key };
+  if (key.indexOf('sb_') !== 0) headers.Authorization = 'Bearer ' + key; // legacy service_role key
+  for (var h in (extraHeaders || {})) headers[h] = extraHeaders[h];
+  var opt = { method: method, headers: headers, muteHttpExceptions: true, contentType: 'application/json' };
+  if (body !== undefined) opt.payload = JSON.stringify(body);
+  var r = UrlFetchApp.fetch(url + '/rest/v1/' + path, opt), code = r.getResponseCode(), text = r.getContentText();
+  if (code >= 300) throw new Error('The app answered ' + code + ': ' + text.slice(0, 300));
+  return text ? JSON.parse(text) : null;
+}
+
+// ---------- tabs ----------
+var TABS = {
+  'Gratitude':       ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Hearts', 'ID'],
+  'Prayer wall':     ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Prayed', 'ID'],
+  'Personal prayer': ['Done?', 'Received', 'Name', 'WhatsApp', 'Best time', 'Request', 'ID'],
+  'Verses':          ['month', 'day', 'theme', 'reference', 'text', 'reflection'],
+  'Archive':         ['Date', 'Members', 'Gratitude posts this month', 'Prayers in last 24h', 'Personal requests waiting']
+};
+function sheet(name) {
+  var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function setupTabs() { Object.keys(TABS).forEach(sheet); }
+function clearBody(sh) { if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getMaxColumns()).clearContent().removeCheckboxes(); }
+function fmt(iso) { return Utilities.formatDate(new Date(iso), TZ, 'd MMM yyyy HH:mm'); }
+
+// ---------- moderation ----------
+function refreshPosts() {
+  var posts = api('get', 'posts?select=id,kind,anon,text,created_at,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
+  [['Gratitude', 'gratitude'], ['Prayer wall', 'prayer']].forEach(function (pair) {
+    var sh = sheet(pair[0]); clearBody(sh);
+    var rows = posts.filter(function (p) { return p.kind === pair[1]; }).map(function (p) {
+      return [false, fmt(p.created_at), (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
+    });
+    if (rows.length) { sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows); sh.getRange(2, 1, rows.length, 1).insertCheckboxes(); }
+    sh.getRange('E:E').setWrap(true);
+  });
+}
+function deleteTicked() {
+  var ui = SpreadsheetApp.getUi(), ids = [];
+  ['Gratitude', 'Prayer wall'].forEach(function (n) {
+    var sh = sheet(n); if (sh.getLastRow() < 2) return;
+    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) { if (r[0] === true && r[6]) ids.push(r[6]); });
+  });
+  if (!ids.length) { ui.alert('Tick the "Delete?" box next to the posts you want to remove first.'); return; }
+  if (ui.alert('Delete ' + ids.length + ' post(s) from the app for everyone?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  api('delete', 'posts?id=in.(' + ids.join(',') + ')');
+  refreshPosts(); ui.alert(ids.length + ' post(s) deleted.');
+}
+
+// ---------- personal prayer ----------
+function syncPersonal() {
+  var sh = sheet('Personal prayer'), props = PropertiesService.getScriptProperties();
+  var last = Number(props.getProperty('LAST_PERSONAL') || 0);
+  var rows = api('get', 'personal_prayers?select=*&id=gt.' + last + '&order=id.asc');
+  if (!rows.length) return;
+  var out = rows.map(function (r) {
+    var digits = String(r.whatsapp).replace(/[^0-9]/g, '');
+    var msg = encodeURIComponent('Hello ' + r.name + ', this is the prayer team. Thank you for your prayer request.');
+    return [false, fmt(r.created_at), r.name, '=HYPERLINK("https://wa.me/' + digits + '?text=' + msg + '","' + String(r.whatsapp).replace(/"/g, '') + '")', r.best_time, r.message, r.id];
+  });
+  var start = sh.getLastRow() + 1;
+  sh.getRange(start, 1, out.length, out[0].length).setValues(out); sh.getRange(start, 1, out.length, 1).insertCheckboxes(); sh.getRange('F:F').setWrap(true);
+  props.setProperty('LAST_PERSONAL', String(rows[rows.length - 1].id));
+  var body = rows.map(function (r) { return r.name + ' (' + r.best_time + ')\n' + r.message + '\nWhatsApp: https://wa.me/' + String(r.whatsapp).replace(/[^0-9]/g, ''); }).join('\n\n');
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), rows.length + ' new personal prayer request' + (rows.length > 1 ? 's' : ''),
+    body + '\n\nOpen the admin Sheet: ' + SpreadsheetApp.getActive().getUrl());
+}
+function closeDone() {
+  var ui = SpreadsheetApp.getUi(), sh = sheet('Personal prayer'); if (sh.getLastRow() < 2) return;
+  var range = sh.getRange(2, 1, sh.getLastRow() - 1, 7), vals = range.getValues(), ids = [];
+  vals.forEach(function (r, i) { if (r[0] === true && r[6] && r[3] !== 'closed') { ids.push(r[6]); sh.getRange(i + 2, 4).setValue('closed'); } });
+  if (!ids.length) { ui.alert('Tick "Done?" next to the requests you have answered first.'); return; }
+  api('delete', 'personal_prayers?id=in.(' + ids.join(',') + ')');
+  ui.alert(ids.length + ' request(s) closed. The WhatsApp numbers were deleted from the app and from this Sheet.');
+}
+
+// ---------- verses ----------
+function loadVerses() {
+  var v = api('get', 'verses?select=month,day,theme,reference,text,reflection&order=month.asc,day.asc');
+  var sh = sheet('Verses'); clearBody(sh);
+  if (v.length) sh.getRange(2, 1, v.length, 6).setValues(v.map(function (r) { return [r.month, r.day, r.theme, r.reference, r.text, r.reflection]; }));
+  sh.getRange('E:F').setWrap(true);
+}
+function uploadVerses() {
+  var ui = SpreadsheetApp.getUi(), sh = sheet('Verses'); if (sh.getLastRow() < 2) return;
+  var bad = [], rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().filter(function (r) { return r[0] !== ''; }).map(function (r, i) {
+    var o = { month: Number(r[0]), day: Number(r[1]), theme: String(r[2]).trim(), reference: String(r[3]).trim(), text: String(r[4]).trim(), reflection: String(r[5]).trim() };
+    if (!(o.month >= 1 && o.month <= 12 && o.day >= 1 && o.day <= 31 && o.reference && o.text)) bad.push(i + 2);
+    return o;
+  });
+  if (bad.length) { ui.alert('Please fix row(s) ' + bad.join(', ') + ': each needs a month, day, reference and text.'); return; }
+  api('post', 'verses?on_conflict=month,day', rows, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+  ui.alert(rows.length + ' verses uploaded. Phones show the new verse from the next day.');
+}
+
+// ---------- daily ----------
+function daily() {
+  refreshPosts();
+  var members = api('get', 'profiles?select=id&deactivated=eq.false').length;
+  var monthStart = encodeURIComponent(Utilities.formatDate(new Date(), TZ, "yyyy-MM-01'T'00:00:00XXX"));
+  var grat = api('get', 'posts?select=id&kind=eq.gratitude&created_at=gte.' + monthStart).length;
+  var dayAgo = new Date(Date.now() - 864e5).toISOString();
+  var pray = api('get', 'posts?select=id&kind=eq.prayer&created_at=gt.' + encodeURIComponent(dayAgo)).length;
+  var waiting = api('get', 'personal_prayers?select=id').length;
+  sheet('Archive').appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), members, grat, pray, waiting]);
+}
