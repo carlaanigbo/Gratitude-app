@@ -155,7 +155,10 @@ revoke update on public.posts, public.reactions, public.personal_prayers from an
 revoke select on public.personal_prayers, public.reactions from anon, authenticated;
 revoke all on public.journal_entries, public.profiles_private, public.profiles, public.posts, public.reactions, public.personal_prayers from anon;
 
-grant usage on schema public to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
+-- The admin Google Sheet uses the secret key (service_role) and needs full access.
+grant all on all tables in schema public to service_role;
+grant usage on all sequences in schema public to service_role;
 grant select, insert, update, delete on public.profiles, public.profiles_private, public.journal_entries to authenticated;
 grant insert, delete on public.posts, public.reactions to authenticated;
 grant insert on public.personal_prayers to authenticated;
