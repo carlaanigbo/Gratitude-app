@@ -9,12 +9,15 @@
  *  - Personal prayer tab: new requests arrive every 10 minutes and you get an email. Tap the WhatsApp
  *    link to start the chat. Tick "Done?" and choose "Close ticked requests": the number is deleted.
  *  - Verses tab: the 366 daily verses. Edit any cell, then choose "Upload verses to the app".
+ *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
+ *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
  *
  * Keep this Sheet private. It holds the app's secret key in Script properties.
  */
 
-var TZ = 'Europe/London';
+var TZ = 'America/Mexico_City'; // replaced by the Settings tab once connected
+function tz() { return PropertiesService.getScriptProperties().getProperty('TZ') || TZ; }
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Gratitude admin')
@@ -28,6 +31,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Load verses from the app', 'loadVerses')
     .addItem('Upload verses to the app', 'uploadVerses')
+    .addSeparator()
+    .addItem('Save settings to the app', 'saveSettings')
     .addToUi();
 }
 
@@ -46,7 +51,7 @@ function connect() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncPersonal').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
-  loadVerses(); refreshPosts(); syncPersonal();
+  loadSettings(); loadVerses(); refreshPosts(); syncPersonal();
   ui.alert('Connected. New personal prayer requests will be checked every 10 minutes and emailed to ' + Session.getEffectiveUser().getEmail() + '.');
 }
 
@@ -69,6 +74,7 @@ var TABS = {
   'Prayer wall':     ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Prayed', 'ID'],
   'Personal prayer': ['Done?', 'Received', 'Name', 'WhatsApp', 'Best time', 'Request', 'ID'],
   'Verses':          ['month', 'day', 'theme', 'reference', 'text', 'reflection'],
+  'Settings':        ['Setting', 'Value', 'Notes'],
   'Archive':         ['Date', 'Members', 'Gratitude posts this month', 'Prayers in last 24h', 'Personal requests waiting']
 };
 function sheet(name) {
@@ -78,7 +84,7 @@ function sheet(name) {
 }
 function setupTabs() { Object.keys(TABS).forEach(sheet); }
 function clearBody(sh) { if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, sh.getMaxColumns()).clearContent().removeCheckboxes(); }
-function fmt(iso) { return Utilities.formatDate(new Date(iso), TZ, 'd MMM yyyy HH:mm'); }
+function fmt(iso) { return Utilities.formatDate(new Date(iso), tz(), 'd MMM yyyy HH:mm'); }
 
 // ---------- moderation ----------
 function refreshPosts() {
@@ -154,10 +160,31 @@ function uploadVerses() {
 function daily() {
   refreshPosts();
   var members = api('get', 'profiles?select=id&deactivated=eq.false').length;
-  var monthStart = encodeURIComponent(Utilities.formatDate(new Date(), TZ, "yyyy-MM-01'T'00:00:00XXX"));
+  var monthStart = encodeURIComponent(Utilities.formatDate(new Date(), tz(), "yyyy-MM-01'T'00:00:00XXX"));
   var grat = api('get', 'posts?select=id&kind=eq.gratitude&created_at=gte.' + monthStart).length;
   var dayAgo = new Date(Date.now() - 864e5).toISOString();
   var pray = api('get', 'posts?select=id&kind=eq.prayer&created_at=gt.' + encodeURIComponent(dayAgo)).length;
   var waiting = api('get', 'personal_prayers?select=id').length;
-  sheet('Archive').appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), members, grat, pray, waiting]);
+  sheet('Archive').appendRow([Utilities.formatDate(new Date(), tz(), 'yyyy-MM-dd'), members, grat, pray, waiting]);
+}
+
+// ---------- settings ----------
+function loadSettings() {
+  var rows = api('get', 'app_settings?select=key,value&order=key.asc'), sh = sheet('Settings'); clearBody(sh);
+  var notes = { timezone: 'When the gratitude feed starts fresh each month. Examples: America/Mexico_City, Europe/London, Africa/Lagos' };
+  if (rows.length) sh.getRange(2, 1, rows.length, 3).setValues(rows.map(function (r) { return [r.key, r.value, notes[r.key] || '']; }));
+  rows.forEach(function (r) { if (r.key === 'timezone') PropertiesService.getScriptProperties().setProperty('TZ', r.value); });
+}
+function saveSettings() {
+  var ui = SpreadsheetApp.getUi(), sh = sheet('Settings'); if (sh.getLastRow() < 2) return;
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function (r) { return r[0] !== ''; })
+    .map(function (r) { return { key: String(r[0]).trim(), value: String(r[1]).trim() }; });
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].key === 'timezone') {
+      try { Utilities.formatDate(new Date(), rows[i].value, 'Z'); } catch (e) { ui.alert('"' + rows[i].value + '" is not a time zone name. Try America/Mexico_City.'); return; }
+      if (!/^[A-Za-z]+\/[A-Za-z_\/]+$/.test(rows[i].value)) { ui.alert('Please write the time zone like America/Mexico_City.'); return; }
+    }
+  }
+  api('post', 'app_settings?on_conflict=key', rows, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+  loadSettings(); ui.alert('Settings saved to the app.');
 }

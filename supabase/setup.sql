@@ -2,8 +2,18 @@
 -- Paste this whole file into Supabase > SQL Editor > New query, then press Run.
 -- It is safe to run again: it only creates what is missing and replaces functions.
 
+-- App settings that the admin Google Sheet can change (Settings tab).
+create table if not exists public.app_settings (
+  key text primary key,
+  value text not null
+);
+alter table public.app_settings enable row level security;
+revoke all on public.app_settings from anon, authenticated;
 -- Time zone used for "the gratitude feed starts fresh on the 1st of each month".
-create or replace function public.app_tz() returns text language sql immutable as $$ select 'Europe/London' $$;
+insert into public.app_settings (key, value) values ('timezone', 'America/Mexico_City') on conflict (key) do nothing;
+create or replace function public.app_tz() returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select value from public.app_settings where key = 'timezone' and value in (select name from pg_timezone_names)), 'America/Mexico_City')
+$$;
 
 -- ---------- Profiles (what other members can see) ----------
 create table if not exists public.profiles (
