@@ -2,7 +2,7 @@
 // Supabase > Project Settings > API (or "Connect"): copy the Project URL and the anon / publishable key.
 // Both are safe to be public. NEVER paste the service_role / secret key here.
 window.APP_CONFIG = {
-  appName: 'Gratitude',
+  appName: 'Gratitude app',
   supabaseUrl: 'https://frfpvtgdhivofocgxpib.supabase.co',
   supabaseKey: 'sb_publishable_LWl2qT2U5SNFqP_DwnAqKg_3tD2q-7j'
 };

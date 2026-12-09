@@ -1,6 +1,6 @@
 {
-  "name": "Gratitude",
-  "short_name": "Gratitude",
+  "name": "Gratitude app",
+  "short_name": "Gratitude app",
   "description": "A daily place for gratitude, Scripture and shared prayer.",
   "start_url": "./",
   "scope": "./",
