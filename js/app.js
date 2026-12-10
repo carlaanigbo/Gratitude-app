@@ -379,7 +379,7 @@ async function pageView(k){
   <div class="row" style="justify-content:space-between;margin-top:10px"><span class="small" id="saved">${e.dirty?'Not saved yet. Check your connection.':'Saved to your account'}</span>${jSel>-1?'<button class="btn soft" data-unstk>Remove sticker</button>':'<span class="small">Tap a sticker to add it, drag to move</span>'}</div>
   <div class="stkbar">${STK.map(([s])=>`<button data-stk="${s}" aria-label="${s} sticker">${stkSVG(s)}</button>`).join('')}${WORDS.map(w=>`<button class="w" data-stkw="${w}">${w}</button>`).join('')}</div>`;
   const ta = $('#jt'); ta.oninput = () => { e.text = ta.value.slice(0, 20000); queueSave(k); };
-  dragStickers(k);
+  dragStickers(k); if (!jList && !jPrefetch) prefetchJournal();
 }
 function dragStickers(k){
   const pg = $('#pg'); pg.querySelectorAll('.stk').forEach(el => { let sx, sy, ox, oy, moved;
@@ -405,12 +405,26 @@ async function histView(){
   ${shown.length?shown.map(e=>`<button class="entry" data-day="${e.day}"><b>${parseKey(e.day).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'long',year:'numeric'})}</b><span>${esc(e.text)||'Stickers only'}</span></button>`).join(''):'<p class="empty">No entries yet. Your pages will gather here.</p>'}`;
   const q = $('#jq'); q.oninput = () => { jQ = q.value; const p = q.selectionStart; histView().then(() => { const n2 = $('#jq'); if (n2){ n2.focus(); n2.setSelectionRange(p,p); } }); };
 }
+// Android (Chrome and the installed app) only allows sharing right after a tap, so anything slow is prepared before the tap.
+function saveFile(blob, name, msg){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.rel = 'noopener'; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 60000); toast(msg); }
+function copyText(txt){ if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(()=>toast('Copied, ready to paste'), ()=>toast('Copy is blocked here')); else toast('Sharing is not available on this browser'); }
+function shareFile(file, text, savedMsg){
+  if (navigator.share && navigator.canShare && navigator.canShare({ files:[file] })){
+    navigator.share(text ? { files:[file], text } : { files:[file] }).catch(err => { if (err?.name !== 'AbortError') saveFile(file, file.name, savedMsg); });
+  } else saveFile(file, file.name, savedMsg);
+}
+function journalText(list){
+  const byDay = new Map(list.map(e => [e.day, e.text]));
+  for (const [k, e] of Object.entries(S.journal)) if (e && (e.loaded || e.dirty || (e.text||'').trim())) byDay.set(k, e.text || '');
+  return [...byDay.entries()].filter(([,t]) => (t||'').trim()).sort((a,b) => a[0] < b[0] ? -1 : 1)
+    .map(([k,t]) => `${parseKey(k).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}\n${t.trim()}`).join('\n\n') || '(Your journal is empty)';
+}
+let jPrefetch = null;
+function prefetchJournal(){ jList = null; jPrefetch = loadList(); }
 async function exportJournal(){
-  jList = null; const list = await loadList();
-  const txt = list.slice().reverse().map(e => `${parseKey(e.day).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}\n${e.text.trim()}`).join('\n\n') || '(Your journal is empty)';
-  const blob = new Blob([`My ${APP} journal\n\n` + txt], { type:'text/plain' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `my-journal-${dkey(new Date())}.txt`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
-  toast('Your journal was downloaded as a text file');
+  const make = list => new File([`My ${APP} journal\n\n` + journalText(list)], `my-journal-${dkey(new Date())}.txt`, { type:'text/plain' });
+  if (jList){ shareFile(make(jList), '', 'Your journal was downloaded as a text file'); return; }
+  const list = await (jPrefetch || loadList()); shareFile(make(list), '', 'Your journal was downloaded as a text file');
 }
 
 // ---------- composing ----------
@@ -455,10 +469,12 @@ function share(){
   const t = today(), v = S.verse || { text:'', reference:'' }; const txt = shareText();
   openSheet(`<h3>Share today’s verse</h3><div class="sharecard">${scene(S.profile.theme)}<div class="in"><small style="font-weight:700">${t.month} · ${t.theme}</small><q>${esc(v.text)}</q><b>${esc(v.reference)}</b></div></div>
   <div class="trio"><button class="btn" data-shareimg>${ic('share')} Picture</button><button class="btn soft" data-copy>Copy text</button><a class="btn soft" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">WhatsApp</a></div>`);
+  imgFile = null; imgReady = buildImage().then(f => imgFile = f).catch(() => null);
 }
 function wrap(ctx, text, maxW){ const words = text.split(/\s+/), lines = []; let line = ''; for (const w of words){ const tt = line ? line+' '+w : w; if (ctx.measureText(tt).width > maxW && line){ lines.push(line); line = w; } else line = tt; } if (line) lines.push(line); return lines; }
-async function shareImage(){
-  const t = today(), v = S.verse; if (!v) return;
+let imgReady = null, imgFile = null;
+async function buildImage(){
+  const t = today(), v = S.verse; if (!v) return null;
   const W = 1080, Hh = 1350, c = document.createElement('canvas'); c.width = W; c.height = Hh; const x = c.getContext('2d');
   const svg = scene(S.profile.theme, 'x').replace('<svg', `<svg width="${W}" height="${Hh}"`);
   const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
@@ -473,9 +489,7 @@ async function shareImage(){
   x.font = '700 38px "Nunito Sans", sans-serif'; x.fillText(v.reference, 80, Hh - 120);
   const logo = new Image(); logo.src = 'icons/icon-192.png'; await logo.decode().catch(()=>{}); if (logo.naturalWidth){ x.save(); x.beginPath(); x.arc(W-130, Hh-110, 50, 0, Math.PI*2); x.clip(); x.drawImage(logo, W-180, Hh-160, 100, 100); x.restore(); }
   x.font = '400 28px "Nunito Sans", sans-serif'; x.globalAlpha = .85; x.fillText(`${APP} · World English Bible`, 80, Hh - 70); x.globalAlpha = 1;
-  const blob = await new Promise(r => c.toBlob(r, 'image/png')); const file = new File([blob], 'verse-of-the-day.png', { type:'image/png' });
-  if (navigator.canShare && navigator.canShare({ files:[file] })){ try { await navigator.share({ files:[file], text:shareText() }); } catch(e){} }
-  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('Picture saved. You can post it anywhere.'); }
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); return blob ? new File([blob], 'verse-of-the-day.png', { type:'image/png' }) : null;
 }
 
 // ---------- reminder pieces ----------
@@ -593,10 +607,14 @@ document.addEventListener('click', async e => {
   else if (d.vheart !== undefined) heartVerse();
   else if (d.personal !== undefined) personal();
   else if (d.share !== undefined) share();
-  else if (d.shareimg !== undefined){ busy(t, true, 'Making your picture…'); await shareImage(); busy(t, false); }
-  else if (d.copy !== undefined) navigator.clipboard.writeText(shareText()).then(()=>toast('Copied'), ()=>toast('Copy is blocked here'));
-  else if (d.jshare !== undefined){ const en = S.journal[jDay]; const txt = `${parseKey(jDay).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}\n\n${(en?.text||'').trim()}`;
-    if (navigator.share){ try { await navigator.share({ text:txt }); } catch(err){} } else navigator.clipboard.writeText(txt).then(()=>toast('Copied, ready to paste'), ()=>toast('Copy is blocked here')); }
+  else if (d.shareimg !== undefined){
+    if (imgFile) shareFile(imgFile, shareText(), 'Picture saved. You can post it anywhere.');
+    else { busy(t, true, 'Making your picture…'); await imgReady; busy(t, false); if (imgFile){ t.textContent = 'Tap again to share'; t.dataset.ready = '1'; setTimeout(()=>{ if (t.isConnected) t.innerHTML = `${ic('share')} Picture`; }, 8000); } else toast('Could not make the picture. Please try again.'); } }
+  else if (d.copy !== undefined) copyText(shareText());
+  else if (d.jshare !== undefined){ const en = S.journal[jDay]; const body = ($('#jt')?.value ?? en?.text ?? '').trim();
+    if (!body){ toast('Write something first, then share it'); return; }
+    const txt = `${parseKey(jDay).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}\n\n${body}`;
+    if (navigator.share) navigator.share({ text:txt }).catch(err => { if (err?.name !== 'AbortError') copyText(txt); }); else copyText(txt); }
   else if (d.journal !== undefined){ S.tab = P.tab = 'journal'; saveP(); jView = 'today'; jDay = null; render(); }
   else if (d.jv){ jView = d.jv; jSel = -1; renderJournal(); }
   else if (d.jtoday !== undefined){ jDay = dkey(new Date()); jSel = -1; renderJournal(); }
