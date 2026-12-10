@@ -9,6 +9,7 @@
  *  - Personal prayer tab: new requests arrive every 10 minutes and you get an email. Tap the WhatsApp
  *    link to start the chat. Tick "Done?" and choose "Close ticked requests": the number is deleted.
  *  - Verses tab: the 366 daily verses. Edit any cell, then choose "Upload verses to the app".
+ *  - Members tab: everyone who has registered (name, email, dates). Refreshed daily or from the menu.
  *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
@@ -24,6 +25,7 @@ function onOpen() {
     .addItem('1. Connect to the app', 'connect')
     .addSeparator()
     .addItem('Refresh posts', 'refreshPosts')
+    .addItem('Refresh members', 'refreshMembers')
     .addItem('Delete ticked posts', 'deleteTicked')
     .addSeparator()
     .addItem('Check for personal prayer requests', 'syncPersonal')
@@ -51,7 +53,7 @@ function connect() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncPersonal').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
-  loadSettings(); loadVerses(); refreshPosts(); syncPersonal();
+  loadSettings(); loadVerses(); refreshPosts(); refreshMembers(); syncPersonal();
   ui.alert('Connected. New personal prayer requests will be checked every 10 minutes and emailed to ' + Session.getEffectiveUser().getEmail() + '.');
 }
 
@@ -74,6 +76,7 @@ var TABS = {
   'Prayer wall':     ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Prayed', 'ID'],
   'Personal prayer': ['Done?', 'Received', 'Name', 'WhatsApp', 'Best time', 'Request', 'ID'],
   'Verses':          ['month', 'day', 'theme', 'reference', 'text', 'reflection'],
+  'Members':         ['Name', 'Email', 'Joined', 'Last signed in', 'Status'],
   'Settings':        ['Setting', 'Value', 'Notes'],
   'Archive':         ['Date', 'Members', 'Gratitude posts this month', 'Prayers in last 24h', 'Personal requests waiting']
 };
@@ -158,7 +161,7 @@ function uploadVerses() {
 
 // ---------- daily ----------
 function daily() {
-  refreshPosts();
+  refreshPosts(); refreshMembers();
   var members = api('get', 'profiles?select=id&deactivated=eq.false').length;
   var monthStart = encodeURIComponent(Utilities.formatDate(new Date(), tz(), "yyyy-MM-01'T'00:00:00XXX"));
   var grat = api('get', 'posts?select=id&kind=eq.gratitude&created_at=gte.' + monthStart).length;
@@ -187,4 +190,12 @@ function saveSettings() {
   }
   api('post', 'app_settings?on_conflict=key', rows, { Prefer: 'resolution=merge-duplicates,return=minimal' });
   loadSettings(); ui.alert('Settings saved to the app.');
+}
+
+// ---------- members ----------
+function refreshMembers() {
+  var rows = api('post', 'rpc/admin_members', {}), sh = sheet('Members'); clearBody(sh);
+  if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows.map(function (r) {
+    return [r.name, r.email, fmt(r.joined), r.last_sign_in ? fmt(r.last_sign_in) : '', r.deactivated ? 'Deactivated' : 'Active'];
+  }));
 }

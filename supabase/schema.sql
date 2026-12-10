@@ -191,6 +191,17 @@ $$;
 revoke execute on function public.get_feed(text) from public, anon;
 grant execute on function public.get_feed(text) to authenticated;
 
+-- ---------- Members list for the admin Google Sheet (secret key only) ----------
+create or replace function public.admin_members()
+returns table (name text, email text, joined timestamptz, last_sign_in timestamptz, deactivated boolean)
+language sql stable security definer set search_path = public as $$
+  select p.name, u.email::text, u.created_at, u.last_sign_in_at, p.deactivated
+  from public.profiles p join auth.users u on u.id = p.id
+  order by u.created_at desc
+$$;
+revoke execute on function public.admin_members() from public, anon, authenticated;
+grant execute on function public.admin_members() to service_role;
+
 -- ---------- Tidy-up: remove expired posts every night ----------
 create or replace function public.cleanup_expired() returns void
 language sql security definer set search_path = public as $$
