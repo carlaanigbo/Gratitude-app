@@ -294,9 +294,7 @@ function postHTML(p, kind){
   const left = kind==='prayer' ? `<span class="left">${(d=>d>1?d+' days left':'1 day left')(Math.ceil((p.ts+PRAY_MS-now())/(24*H)))}</span>` : '';
   const acts = kind==='prayer'
     ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${p.reactions} prayed</button></div>` : '';
-  // Your own posts: tap anywhere on the post to edit or delete it.
-  const own = p.mine ? ` own" data-own="${p.id}" data-kind="${kind}" role="button" tabindex="0" aria-label="Edit or delete your post` : '';
-  return `<article class="post${own}"><div class="who">${avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}</div><p>${esc(p.text)}</p>${acts}</article>`;
+  return `<article class="post"><div class="who">${avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}</div><p>${esc(p.text)}</p>${acts}</article>`;
 }
 async function renderHome(){
   const t = today(), v = S.verse, nextM = MONTHS[(t.d.getMonth()+1)%12];
@@ -412,22 +410,6 @@ async function react(id, kind, btn){
   const { error } = p.reacted ? await sb.from('reactions').insert({ post_id:p.id, user_id:S.user.id })
                               : await sb.from('reactions').delete().eq('post_id', p.id).eq('user_id', S.user.id);
   if (error && !/duplicate/i.test(error.message)){ p.reacted = !p.reacted; p.reactions += p.reacted ? 1 : -1; kind==='prayer' ? renderPrayer() : renderHome(); toast(friendly(error)); }
-}
-function editPost(id, kind){
-  const p = (S.feeds[kind]||[]).find(x => x.id == id); if (!p) return;
-  openSheet(`<h3>${kind==='prayer'?'Your prayer':'Your gratitude'}</h3><textarea id="et" maxlength="400">${esc(p.text)}</textarea><div class="count" id="ec">0 / ${LIMIT}</div><p class="err" id="eerr" role="alert"></p>
-  <div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="es" style="flex:1">Save changes</button></div>
-  <button class="linkbtn" id="ed" style="color:#c0392b;display:block;margin:10px auto 0">Delete this post</button>`);
-  const ta = $('#et'), cnt = () => { const n = ta.value.length; $('#ec').textContent = `${n} / ${LIMIT}`; $('#es').disabled = !ta.value.trim() || n > LIMIT || ta.value.trim() === p.text; };
-  ta.oninput = cnt; cnt();
-  $('#es').onclick = async () => { const b = $('#es'); busy(b, true);
-    const { error } = await sb.rpc('edit_my_post', { p_id:id, p_text:ta.value.trim() }); busy(b, false);
-    if (error){ $('#eerr').textContent = friendly(error); return; }
-    closeSheet(); await loadFeed(kind); render(); toast('Post updated'); };
-  $('#ed').onclick = () => {
-    openSheet(`<h3>Delete your post?</h3><p>It will disappear for everyone.</p><div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="rmb" style="flex:1;background:#c0392b">Delete</button></div>`);
-    $('#rmb').onclick = async () => { const { error } = await sb.rpc('delete_my_post', { p_id:id }); if (error){ toast(friendly(error)); return; } closeSheet(); await loadFeed(kind); render(); toast('Post deleted'); };
-  };
 }
 function personal(){
   openSheet(`<h3>Personal prayer</h3><p class="small" style="margin:0 0 12px">Our team reads every request and will contact you on WhatsApp, usually within 48 hours.</p>
@@ -558,7 +540,6 @@ function showAnnFull(a){
 
 // ---------- taps ----------
 document.addEventListener('click', async e => {
-  const own = e.target.closest('.post.own'); if (own && !e.target.closest('button,a')){ editPost(+own.dataset.own, own.dataset.kind); return; }
   const t = e.target.closest('button,a,.sheet'); if (!t) return; const d = t.dataset;
   if (t.id === 'sheet' && e.target === t){ if (!S.recovering) closeSheet(); return; }
   if (d.go !== undefined){ ob.step = +d.go; renderOb(); }
@@ -613,7 +594,7 @@ document.addEventListener('click', async e => {
 });
 let remSaveT = null;
 document.addEventListener('change', e => { if (e.target.matches('[data-pf]')){ P.prayFilter = e.target.checked; saveP(); renderPrayer(); } });
-document.addEventListener('keydown', e => { const own = e.target.closest && e.target.closest('.post.own'); if (own && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); editPost(+own.dataset.own, own.dataset.kind); return; } if (e.key === 'Escape' && !$('#sheet').hidden && !S.recovering) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden && !S.recovering) closeSheet(); });
 
 // Show/hide password: an eye button on every password box.
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
