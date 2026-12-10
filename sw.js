@@ -1,6 +1,6 @@
 // Keeps the app shell on the phone so it opens instantly and works offline.
 // Bump VERSION whenever you change any file so phones pick up the new version.
-const VERSION = 'gratitude-v22';
+const VERSION = 'gratitude-v23';
 const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'vendor/supabase.js', 'js/app.js', 'js/content.js', 'js/sound.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -24,9 +24,15 @@ self.addEventListener('push', e => {
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  // Tapping the reminder always opens the app with the "Add a prayer" box ready.
+  const url = new URL('./?open=prayer', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) { if ('focus' in c) { c.postMessage({ open: 'journal' }); return c.focus(); } }
+    for (const c of list) {
+      if ('focus' in c) {
+        c.postMessage({ open: 'prayer' });
+        return c.focus().then(w => (w || c).navigate ? (w || c).navigate(url).catch(() => w || c) : w || c).catch(() => self.clients.openWindow(url));
+      }
+    }
     return self.clients.openWindow(url);
   }));
 });

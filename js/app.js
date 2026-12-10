@@ -106,6 +106,7 @@ async function saveReminder(){
 const WHY = { ios:'On iPhone, reminders work once the app is on your Home Screen. Add it, open it from there, then turn on notifications in Settings.', denied:'Notifications are blocked for this app. You can allow them in your phone’s settings.', unsupported:'This browser cannot show notifications. Try Chrome on Android, or add the app to your iPhone Home Screen.', server:'We could not turn on notifications just now. Please try again in a minute.' };
 
 // ---------- start ----------
+let openPrayerBox = false;
 async function boot(){
   if (!sb){ $('#app').innerHTML = `<div class="boot"><div>${LOGO}<h2 class="serif">Almost ready</h2><p>The app is not connected to its database yet. Add the Supabase address and key to <b>config.js</b>.</p></div></div>`; return; }
   sb.auth.onAuthStateChange((ev, session) => {
@@ -114,7 +115,9 @@ async function boot(){
   });
   const qs = new URLSearchParams(location.search);
   if (qs.get('tab') === 'journal'){ S.tab = P.tab = 'journal'; saveP(); history.replaceState(null, '', location.pathname); }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open === 'journal' && S.profile && S.profile.onboarded){ S.tab = P.tab = 'journal'; saveP(); jView = 'today'; jDay = null; jSel = -1; closeSheet(); render(); } });
+  if (qs.get('open') === 'prayer'){ S.tab = P.tab = 'prayer'; saveP(); openPrayerBox = true; history.replaceState(null, '', location.pathname); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open === 'journal' && S.profile && S.profile.onboarded){ S.tab = P.tab = 'journal'; saveP(); jView = 'today'; jDay = null; jSel = -1; closeSheet(); render(); }
+    if (e.data && e.data.open === 'prayer' && S.profile && S.profile.onboarded && !S.profile.deactivated){ S.tab = P.tab = 'prayer'; saveP(); closeSheet(); render(); compose('prayer'); } });
   const { data:{ session } } = await sb.auth.getSession();
   if (session) await afterSignIn(session.user); else render();
   setInterval(() => { if (S.profile && !S.profile.deactivated && S.tab !== 'journal' && $('#sheet').hidden && document.visibilityState === 'visible') refreshTab(); }, 90e3);
@@ -149,7 +152,9 @@ const freshOb = () => ({ step:0, name:'', email:'', pass:'', phone:'', photo:nul
 let ob = freshOb();
 function render(){
   if (!S.user || !S.profile || !S.profile.onboarded || S.profile.deactivated){ renderOb(); return; }
-  applyAcc(S.profile.theme); renderApp(); maybeAnnounce();
+  applyAcc(S.profile.theme); renderApp();
+  if (openPrayerBox){ openPrayerBox = false; compose('prayer'); return; }
+  maybeAnnounce();
 }
 function renderOb(){
   const a = $('#app'); applyAcc(ob.theme);
