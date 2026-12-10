@@ -21,7 +21,7 @@ Snd.volume = P.vol; Snd.sleepMin = P.sleep; Snd.onStop = () => refreshSnd();
 const configured = CFG.supabaseUrl && CFG.supabaseKey && !CFG.supabaseUrl.includes('PASTE');
 const sb = configured ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 
-const S = { user:null, profile:null, phone:'', tab:P.tab, feeds:{ gratitude:null, prayer:null }, people:{}, verse:null, journal:{}, recovering:false };
+const S = { user:null, profile:null, phone:'', rem:null, tab:P.tab, feeds:{ gratitude:null, prayer:null }, people:{}, verse:null, journal:{}, recovering:false };
 
 function friendly(err){
   const m = (err && (err.message || err.error_description || String(err))) || 'Something went wrong';
@@ -48,6 +48,60 @@ function openSheet(html){ $('#panel').innerHTML = '<div class="grab"></div>'+(S.
 function closeSheet(){ $('#sheet').hidden = true; $('#panel').innerHTML = ''; }
 function busy(btn, on, label){ if (!btn) return; if (on){ btn._html = btn.innerHTML; btn.textContent = label || 'Please wait…'; btn.disabled = true; } else { if (btn._html !== undefined) btn.innerHTML = btn._html; btn.disabled = false; } }
 
+// ---------- daily gratitude reminder (push notifications) ----------
+const MOM = { morning:{ n:'Morning', def:16, min:10, max:23, w:'in the morning' }, afternoon:{ n:'Afternoon', def:26, min:24, max:33, w:'in the afternoon' }, evening:{ n:'Evening', def:40, min:34, max:45, w:'in the evening' } };
+const MICON = {
+  morning:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 22a9 9 0 0 1 18 0"/><path d="M3 26h26M16 6v4M6.5 11.5l2.8 2.8M25.5 11.5l-2.8 2.8"/></svg>',
+  afternoon:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="16" r="6"/><path d="M16 3v3M16 26v3M3 16h3M26 16h3M6.8 6.8l2.1 2.1M23.1 23.1l2.1 2.1M6.8 25.2l2.1-2.1M23.1 8.9l2.1-2.1"/></svg>',
+  evening:'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 19.5A10 10 0 0 1 12.5 8a10 10 0 1 0 11.5 11.5z"/><path d="M22 5v4M20 7h4"/></svg>' };
+const slotTime = sl => `${pad(Math.floor(sl/2))}:${sl%2?'30':'00'}`;
+const timeSlot = t => { const [h,m] = String(t||'20:00').split(':').map(Number); return h*2 + (m>=30?1:0); };
+const fmtSlot = sl => { const h = Math.floor(sl/2); return `${h%12||12}:${sl%2?'30':'00'} ${h<12?'AM':'PM'}`; };
+const myTZ = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Mexico_City'; } catch(e){ return 'America/Mexico_City'; } };
+const FN_URL = () => CFG.supabaseUrl + '/functions/v1/reminders';
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let vapidCache = null;
+async function vapidKey(){
+  if (vapidCache) return vapidCache;
+  const { data } = await sb.rpc('vapid_public_key');
+  if (data) return vapidCache = data;
+  try { const r = await fetch(FN_URL(), { method:'POST', headers:{ 'Content-Type':'application/json', apikey:CFG.supabaseKey }, body:'{"action":"init"}' }); const j = await r.json(); if (j.publicKey) vapidCache = j.publicKey; } catch(e){}
+  return vapidCache;
+}
+const keyBytes = k => { const s = atob(k.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((k.length+3)%4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+function pushState(){
+  if (!pushOK()) return isIOS() && !isStandalone() ? 'ios' : 'unsupported';
+  return Notification.permission; // 'granted', 'denied' or 'default'
+}
+// Must start from a tap: asks the phone for permission, then registers this phone for reminders.
+async function enablePush(){
+  const st = pushState(); if (st === 'ios' || st === 'unsupported') return { ok:false, why:st };
+  const perm = st === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') return { ok:false, why:'denied' };
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub){ const k = await vapidKey(); if (!k) return { ok:false, why:'server' }; sub = await Promise.race([reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:keyBytes(k) }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 20000))]); }
+    return { ok:true, sub:sub.toJSON() };
+  } catch(e){ console.error(e); return { ok:false, why:'server' }; }
+}
+async function saveSub(j){ if (!j || !j.endpoint) return false; const { error } = await sb.rpc('save_push_sub', { p_endpoint:j.endpoint, p_p256dh:j.keys.p256dh, p_auth:j.keys.auth }); if (error){ console.error(error); return false; } S.hasSub = true; return true; }
+async function deviceSub(){ if (pushState() !== 'granted') return null; try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); return s ? s.toJSON() : null; } catch(e){ return null; } }
+async function loadReminder(){
+  const { data } = await sb.from('reminders').select('*').eq('user_id', S.user.id).maybeSingle();
+  S.rem = data ? { enabled:data.enabled, moment:data.moment, slot:timeSlot(data.at) } : { enabled:false, moment:'evening', slot:40, none:true };
+  if (data && data.tz !== myTZ()) sb.from('reminders').update({ tz:myTZ() }).eq('user_id', S.user.id).then(()=>{});
+  // Keep this phone registered (for example after the app was added to the Home Screen).
+  const sub = await deviceSub(); S.hasSub = false; if (sub && S.rem.enabled) await saveSub(sub);
+}
+async function saveReminder(){
+  const r = S.rem; const { error } = await sb.from('reminders').upsert({ user_id:S.user.id, enabled:r.enabled, moment:r.moment, at:slotTime(r.slot), tz:myTZ() });
+  if (error){ toast(friendly(error)); return false; } r.none = false; return true;
+}
+const WHY = { ios:'On iPhone, reminders work once the app is on your Home Screen. Add it, open it from there, then turn on notifications in Settings.', denied:'Notifications are blocked for this app. You can allow them in your phone’s settings.', unsupported:'This browser cannot show notifications. Try Chrome on Android, or add the app to your iPhone Home Screen.', server:'We could not turn on notifications just now. Please try again in a minute.' };
+
 // ---------- start ----------
 async function boot(){
   if (!sb){ $('#app').innerHTML = `<div class="boot"><div>${LOGO}<h2 class="serif">Almost ready</h2><p>The app is not connected to its database yet. Add the Supabase address and key to <b>config.js</b>.</p></div></div>`; return; }
@@ -55,6 +109,9 @@ async function boot(){
     if (ev === 'PASSWORD_RECOVERY'){ S.recovering = true; S.user = session?.user || null; newPasswordSheet(); }
     if (ev === 'SIGNED_OUT'){ S.user = null; S.profile = null; S.journal = {}; S.feeds = { gratitude:null, prayer:null }; ob = freshOb(); render(); }
   });
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('tab') === 'journal'){ S.tab = P.tab = 'journal'; saveP(); history.replaceState(null, '', location.pathname); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open === 'journal' && S.profile && S.profile.onboarded){ S.tab = P.tab = 'journal'; saveP(); jView = 'today'; jDay = null; jSel = -1; closeSheet(); render(); } });
   const { data:{ session } } = await sb.auth.getSession();
   if (session) await afterSignIn(session.user); else render();
   setInterval(() => { if (S.profile && !S.profile.deactivated && S.tab !== 'journal' && $('#sheet').hidden && document.visibilityState === 'visible') refreshTab(); }, 90e3);
@@ -67,10 +124,12 @@ async function afterSignIn(user){
     sb.from('profiles_private').select('phone').eq('id', user.id).maybeSingle()]);
   if (error){ toast(friendly(error)); }
   S.profile = prof; S.phone = priv?.phone || '';
+  if (prof) await loadReminder().catch(e => console.error(e));
   // Choices made before confirming an email are applied on first sign-in.
   const pending = JSON.parse(localStorage.getItem('gratitude-pending') || 'null');
   if (prof && !prof.onboarded && pending){
     await saveProfile({ photo:pending.photo, fig:pending.fig, theme:pending.theme, onboarded:true });
+    if (pending.rem){ S.rem = { ...pending.rem }; await saveReminder(); }
     localStorage.removeItem('gratitude-pending');
   }
   if (S.profile && !S.profile.onboarded){ ob = Object.assign(freshOb(), { step:2, name:S.profile.name, signedIn:true }); }
@@ -83,7 +142,7 @@ async function saveProfile(fields){
 }
 
 // ---------- welcome, sign up and sign in ----------
-const freshOb = () => ({ step:0, name:'', email:'', pass:'', phone:'', photo:null, fig:null, theme:null, ok:false, signedIn:false, err:'' });
+const freshOb = () => ({ step:0, name:'', email:'', pass:'', phone:'', photo:null, fig:null, theme:null, rem:{ on:true, moment:'evening', slot:40 }, sub:null, ok:false, signedIn:false, err:'' });
 let ob = freshOb();
 function render(){
   if (!S.user || !S.profile || !S.profile.onboarded || S.profile.deactivated){ renderOb(); return; }
@@ -91,7 +150,7 @@ function render(){
 }
 function renderOb(){
   const a = $('#app'); applyAcc(ob.theme);
-  const st = `<div class="steps">${[1,2,3,4].map(i=>`<i class="${ob.step>=i?'on':''}"></i>`).join('')}</div>`;
+  const st = `<div class="steps">${[1,2,3,4,5].map(i=>`<i class="${ob.step>=i?'on':''}"></i>`).join('')}</div>`;
   const deact = S.profile && S.profile.deactivated;
   if (ob.step === 0){
     a.innerHTML = `<section class="welcome">${scene('shore')}${LOGO}<h1>A place for gratitude, Scripture and prayer</h1><p>Read today’s verse, give thanks with others and keep a private journal with God.</p>
@@ -131,11 +190,27 @@ function renderOb(){
     return;
   }
   if (ob.step === 4){
+    const r = ob.rem; vapidKey().catch(()=>{});
+    a.innerHTML = `<section class="ob">${st}<h2>A daily nudge</h2><p>Pick a moment and we’ll send a gentle reminder to give thanks. You can change it or switch it off any time in Settings.</p>
+    <div class="moments">${Object.entries(MOM).map(([k,m])=>`<button class="mo ${r.on&&r.moment===k?'sel':''}" data-obm="${k}">${MICON[k]}${m.n}<span>${fmtSlot(m.def)}</span></button>`).join('')}</div>
+    ${r.on?remTimer(r,'obt'):'<p class="small">No reminder for now. Pick a moment above, or carry on without one.</p>'}
+    <div style="flex:1"></div><div class="row"><button class="btn ghost" data-go="3">Back</button><button class="btn" id="n4" style="flex:1">${r.on?'Turn on reminder':'Continue'}</button></div>
+    ${r.on?'<button class="linkbtn" data-obnot style="align-self:center">Not now</button>':''}</section>`;
+    $('#n4').onclick = async () => {
+      if (!ob.rem.on){ ob.step = 5; renderOb(); return; }
+      const b = $('#n4'); busy(b, true, 'Turning on…'); const res = await enablePush(); busy(b, false);
+      if (res.ok){ ob.sub = res.sub; ob.step = 5; renderOb(); toast(`All set. See you ${MOM[ob.rem.moment].w.replace('in the ','this ')} at ${fmtSlot(ob.rem.slot)}`); }
+      else if (res.why === 'denied'){ ob.rem.on = false; ob.step = 5; renderOb(); toast('Okay. You can turn it on later in Settings.'); }
+      else { ob.step = 5; renderOb(); openSheet(`<h3>Reminder saved</h3><p>${WHY[res.why]}</p><button class="btn" data-close style="width:100%">Got it</button>`); }
+    };
+    return;
+  }
+  if (ob.step === 5){
     a.innerHTML = `<section class="ob">${st}<h2>Our community</h2><p>A few things to know about how sharing works here.</p>
     <div class="rules"><div class="rule"><span class="ri">${ic('heart')}</span><div><b>Gratitude for the month</b><p>The gratitude feed starts fresh on the 1st of each month.</p></div></div><div class="rule"><span class="ri">${ic('hands')}</span><div><b>Prayers for 90 days</b><p>Prayer requests stay on the wall for 90 days, then disappear.</p></div></div><div class="rule"><span class="ri">${ic('lock')}</span><div><b>Your journal is yours</b><p>Only you can ever see your Journal.</p></div></div></div>
     <label class="check"><input type="checkbox" id="ok" ${ob.ok?'checked':''}>I accept the community rules, terms and privacy policy.</label>
     ${ob.err?`<p class="err" role="alert">${esc(ob.err)}</p>${ob.signedIn?'<button class="linkbtn" data-signout style="align-self:flex-start">Sign out and start again</button>':''}`:''}
-    <div style="flex:1"></div><div class="row"><button class="btn ghost" data-go="3">Back</button><button class="btn" id="fin" style="flex:1" ${ob.ok?'':'disabled'}>Enter the app</button></div></section>`;
+    <div style="flex:1"></div><div class="row"><button class="btn ghost" data-go="4">Back</button><button class="btn" id="fin" style="flex:1" ${ob.ok?'':'disabled'}>Enter the app</button></div></section>`;
     $('#ok').onchange = e => { ob.ok = e.target.checked; $('#fin').disabled = !ob.ok; };
     $('#fin').onclick = finishSignup;
   }
@@ -143,13 +218,14 @@ function renderOb(){
 async function finishSignup(){
   const b = $('#fin'); busy(b, true, 'Creating your space…'); ob.err = '';
   const choices = { photo:ob.photo, fig:ob.fig ?? 0, theme:ob.theme, onboarded:true };
+  const remChoice = { enabled:ob.rem.on, moment:ob.rem.moment, slot:ob.rem.slot };
   try {
     if (!ob.signedIn){
       const { data, error } = await sb.auth.signUp({ email:ob.email.trim().toLowerCase(), password:ob.pass,
         options:{ data:{ name:ob.name.trim(), phone:ob.phone.trim() }, emailRedirectTo: location.origin + location.pathname } });
       if (error) throw error;
       if (!data.session){
-        localStorage.setItem('gratitude-pending', JSON.stringify(choices));
+        localStorage.setItem('gratitude-pending', JSON.stringify({ ...choices, rem:remChoice }));
         $('#app').innerHTML = `<section class="ob"><h2>Check your email</h2><p>We sent a link to <b>${esc(ob.email)}</b>. Tap it to confirm your account, then come back and sign in.</p><div style="flex:1"></div><button class="btn" data-signin>Sign in</button></section>`;
         return;
       }
@@ -157,6 +233,7 @@ async function finishSignup(){
       const { data:prof } = await sb.from('profiles').select('*').eq('id', S.user.id).single(); S.profile = prof;
     }
     if (!await saveProfile(choices)) throw new Error('Could not save your profile');
+    S.rem = { ...remChoice }; await saveReminder(); if (ob.sub && ob.rem.on) await saveSub(ob.sub);
     const name = S.profile.name; ob = freshOb(); S.tab = 'home'; render(); toast('Welcome, ' + name);
   } catch (e) { ob.err = friendly(e); renderOb(); }
 }
@@ -381,6 +458,23 @@ async function shareImage(){
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('Picture saved. You can post it anywhere.'); }
 }
 
+// ---------- reminder pieces ----------
+function remTimer(r, id){ const m = MOM[r.moment]; return `<div class="rtimer"><span class="small">Remind me at</span><b aria-live="polite">${fmtSlot(r.slot)}</b><span class="row" style="flex-wrap:nowrap"><button class="rstep" data-${id}="-1" aria-label="Earlier" ${r.slot<=m.min?'disabled':''}>−</button><button class="rstep" data-${id}="1" aria-label="Later" ${r.slot>=m.max?'disabled':''}>+</button></span></div>`; }
+function remSetHTML(){
+  const r = S.rem || { enabled:false, moment:'evening', slot:40 }, st = pushState();
+  let dev = '';
+  if (r.enabled){
+    if (st === 'granted' && S.hasSub) dev = `<button data-remtest><span style="color:var(--acc);font-weight:700">Send me a test notification</span><span class="appic">${ic('hands')}</span></button>`;
+    else if (st === 'ios') dev = `<div class="col"><span class="small">${WHY.ios}</span><button class="btn soft" data-install style="align-self:flex-start;margin-top:6px">How to add it</button></div>`;
+    else if (st === 'denied' || st === 'unsupported') dev = `<div class="col"><span class="small">${WHY[st]}</span></div>`;
+    else dev = `<button data-rempush><span style="color:var(--acc);font-weight:700">Turn on notifications on this phone</span><span class="appic">${ic('hands')}</span></button>`;
+  }
+  return `<div><span><b>Remind me to give thanks</b><br><span class="small">${r.enabled?`Every day at ${fmtSlot(r.slot)}`:'Reminders are off'}</span></span><button class="sw" role="switch" aria-checked="${r.enabled}" aria-label="Daily reminder" data-remsw></button></div>
+  ${r.enabled?`<div class="col"><div class="rseg">${Object.entries(MOM).map(([k,m])=>`<button class="${r.moment===k?'sel':''}" data-remm="${k}">${m.n}</button>`).join('')}</div></div>
+  <div class="col" style="padding:6px 8px">${remTimer(r,'remt')}</div>${dev}`:''}`;
+}
+function refreshRemSet(){ const el = $('#remset'); if (el) el.innerHTML = remSetHTML(); }
+
 // ---------- settings ----------
 function settings(){
   const u = S.profile;
@@ -388,6 +482,7 @@ function settings(){
   <div class="player" style="margin-top:12px"><button class="play" data-snd aria-label="Play or pause">${ic(Snd.on?'pause':'play')}</button><div style="flex:1"><b>${AMB[u.theme].snd}</b><input type="range" min="0" max="1" step=".05" value="${P.vol}" id="vol" aria-label="Volume" style="width:100%"></div></div>
   <label class="toggle">Sleep timer<select id="slp" style="padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card)">${[0,15,30,60].map(m=>`<option value="${m}" ${P.sleep==m?'selected':''}>${m?m+' min':'Off'}</option>`).join('')}</select></label>
   <h4 style="margin:12px 0 0">Ambience theme</h4><div class="themes" style="margin-top:8px">${Object.entries(AMB).map(([k,t])=>`<button class="tcard ${u.theme===k?'sel':''}" data-setth="${k}" style="height:84px">${scene(k)}<span>${t.n}</span></button>`).join('')}</div>
+  <h4 style="margin:16px 0 0">Daily reminder</h4><div class="set" id="remset">${remSetHTML()}</div>
   <h4 style="margin:16px 0 0">Profile</h4><div class="set"><div><label for="sn">Display name</label><input id="sn" value="${esc(u.name)}" maxlength="30" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><div><label for="sph">Phone</label><input id="sph" type="tel" value="${esc(S.phone)}" maxlength="30" placeholder="Optional" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><button data-avpick>Change picture <span class="small">Photo or avatar</span></button></div>
   <div class="set"><button data-export>Export my journal <span class="small">All entries as a text file</span></button><button data-install>Add to home screen</button><button data-about>About and community rules</button><button data-signout>Sign out</button><button class="danger" data-deact>Deactivate profile</button></div>
   <button class="btn" data-close style="width:100%">Done</button>`);
@@ -453,6 +548,22 @@ document.addEventListener('click', async e => {
   else if (d.fig !== undefined){ ob.fig = +d.fig; ob.photo = null; renderOb(); }
   else if (d.th){ ob.theme = d.th; if (Snd.on) Snd.start(d.th); renderOb(); }
   else if (d.preview !== undefined) playSound(ob.theme);
+  else if (d.obm){ ob.rem.on = true; if (ob.rem.moment !== d.obm){ ob.rem.moment = d.obm; ob.rem.slot = MOM[d.obm].def; } renderOb(); }
+  else if (d.obt){ const m = MOM[ob.rem.moment]; ob.rem.slot = Math.min(m.max, Math.max(m.min, ob.rem.slot + +d.obt)); renderOb(); }
+  else if (d.obnot !== undefined){ ob.rem.on = false; ob.step = 5; renderOb(); toast('No problem. You can set it later in Settings.'); }
+  else if (d.remsw !== undefined){ const r = S.rem; r.enabled = !r.enabled;
+    if (r.enabled && pushState() === 'default'){ const res = await enablePush(); if (res.ok) await saveSub(res.sub); else if (res.why === 'denied') toast(WHY.denied); }
+    else if (r.enabled && pushState() === 'granted' && !S.hasSub){ const res = await enablePush(); if (res.ok) await saveSub(res.sub); }
+    if (await saveReminder()){ refreshRemSet(); toast(r.enabled ? `Reminder on: ${fmtSlot(r.slot)}` : 'Reminders switched off'); } }
+  else if (d.remm){ const r = S.rem; if (r.moment !== d.remm){ r.moment = d.remm; r.slot = MOM[d.remm].def; refreshRemSet(); await saveReminder(); } }
+  else if (d.remt){ const r = S.rem, m = MOM[r.moment]; r.slot = Math.min(m.max, Math.max(m.min, r.slot + +d.remt)); refreshRemSet(); clearTimeout(remSaveT); remSaveT = setTimeout(saveReminder, 700); }
+  else if (d.rempush !== undefined){ busy(t, true, 'Turning on…'); const res = await enablePush(); busy(t, false); if (res.ok && await saveSub(res.sub)){ refreshRemSet(); toast('Notifications are on for this phone'); } else if (!res.ok) toast(WHY[res.why]); }
+  else if (d.remtest !== undefined){ busy(t, true, 'Sending…');
+    try { const { data:{ session } } = await sb.auth.getSession();
+      const r = await fetch(FN_URL(), { method:'POST', headers:{ 'Content-Type':'application/json', apikey:CFG.supabaseKey, Authorization:'Bearer ' + session.access_token }, body:'{"action":"test"}' });
+      const j = await r.json(); toast(j.sent ? 'Sent. It should arrive in a few seconds.' : (j.error || 'Could not send the test')); }
+    catch(e){ toast('Could not send the test just now'); }
+    busy(t, false); }
   else if (d.tab){ S.tab = P.tab = d.tab; saveP(); if (d.tab === 'journal'){ jView = 'today'; jDay = null; jSel = -1; } render(); scrollTo(0,0); if (d.tab !== 'journal') refreshTab(); }
   else if (d.snd !== undefined) playSound(S.profile.theme);
   else if (d.settings !== undefined) settings();
@@ -479,11 +590,12 @@ document.addEventListener('click', async e => {
   else if (d.export !== undefined) exportJournal();
   else if (d.install !== undefined) install();
   else if (d.about !== undefined) openSheet(`<h3>About</h3><p>A daily place for gratitude, Scripture and shared prayer.</p><p><b>Community rules.</b> Be kind and keep posts about gratitude and prayer. The gratitude feed starts fresh on the 1st of each month and prayer requests last 90 days. Our team removes posts that are unkind or unsafe.</p><p><b>Your privacy.</b> Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.</p><p class="small">Scripture quotations are from the World English Bible, which is in the public domain. Ambience sounds are generated by your phone.</p><button class="btn" data-close style="width:100%">Close</button>`);
-  else if (d.signout !== undefined){ Snd.stop(); closeSheet(); await sb.auth.signOut(); S.user = null; S.profile = null; annShown = false; ob = freshOb(); render(); }
+  else if (d.signout !== undefined){ Snd.stop(); closeSheet(); const ds = await deviceSub(); if (ds) await sb.rpc('remove_push_sub', { p_endpoint:ds.endpoint }); await sb.auth.signOut(); S.user = null; S.profile = null; annShown = false; ob = freshOb(); render(); }
   else if (d.deact !== undefined) openSheet(`<h3>Deactivate your profile?</h3><p>Your profile and posts are hidden from others. Your Journal is kept, and you can come back any time.</p><div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" data-dodeact style="flex:1;background:#c0392b">Deactivate</button></div>`);
   else if (d.dodeact !== undefined){ Snd.stop(); if (await saveProfile({ deactivated:true })){ closeSheet(); ob = freshOb(); render(); } }
   else if (d.reactivate !== undefined){ if (await saveProfile({ deactivated:false })){ S.feeds = { gratitude:null, prayer:null }; render(); toast('Welcome back'); } }
 });
+let remSaveT = null;
 document.addEventListener('change', e => { if (e.target.matches('[data-pf]')){ P.prayFilter = e.target.checked; saveP(); renderPrayer(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden && !S.recovering) closeSheet(); });
 

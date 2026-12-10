@@ -158,3 +158,24 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .annfull h2{font:600 34px/1.1 "Cormorant Garamond",serif;margin:0 0 10px;text-align:center}
 .annfull .lead{font-weight:600;color:var(--purple);text-align:center}
 .annfull p{white-space:pre-line}
+/* daily reminder */
+.moments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mo{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 6px 12px;border-radius:18px;background:var(--card);border:1.5px solid var(--line);font-weight:700;font-size:15px}
+.mo svg{width:34px;height:34px;color:var(--acc)}
+.mo span{font-weight:400;font-size:13px;color:var(--mute)}
+.mo.sel{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card));box-shadow:0 0 0 1px var(--acc) inset}
+.rtimer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 10px 16px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
+.set .rtimer{border:0;padding:4px 4px 4px 8px}
+.rtimer b{font:600 28px/1 "Cormorant Garamond",serif;white-space:nowrap}
+.rstep{width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);font-size:22px;font-weight:700;display:grid;place-items:center}
+.rstep[disabled]{opacity:.35;cursor:default}
+.sw{position:relative;width:52px;height:32px;min-height:32px;border-radius:999px;background:var(--line);flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .2s}
+.sw[aria-checked=true]{background:var(--acc)}.sw[aria-checked=true]::after{transform:translateX(20px)}
+.rseg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.rseg button{border-radius:11px;font-weight:700;font-size:14px;min-height:40px}
+.rseg button.sel{background:var(--card);color:var(--acc);box-shadow:0 1px 4px #0002}
+.set>div.col{flex-direction:column;align-items:stretch}
+.appic{flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(160deg,#9b6cc6,#6a3b93);color:#fff;display:grid;place-items:center}
+.appic svg{width:20px;height:20px}
+@media (prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
