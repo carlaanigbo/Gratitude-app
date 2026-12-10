@@ -182,11 +182,11 @@ language sql stable security definer set search_path = public as $$
   where p.kind = p_kind
     and not pr.deactivated
     and case p_kind
-          when 'prayer' then p.created_at > now() - interval '24 hours'
+          when 'prayer' then p.created_at > now() - interval '90 days'
           else p.created_at >= (date_trunc('month', now() at time zone public.app_tz()) at time zone public.app_tz())
         end
   order by p.created_at desc
-  limit 300
+  limit 1000
 $$;
 revoke execute on function public.get_feed(text) from public, anon;
 grant execute on function public.get_feed(text) to authenticated;
@@ -227,7 +227,7 @@ grant all on public.announcements to service_role;
 -- ---------- Tidy-up: remove expired posts every night ----------
 create or replace function public.cleanup_expired() returns void
 language sql security definer set search_path = public as $$
-  delete from public.posts where kind = 'prayer' and created_at < now() - interval '24 hours';
+  delete from public.posts where kind = 'prayer' and created_at < now() - interval '90 days';
   delete from public.posts where kind = 'gratitude'
     and created_at < (date_trunc('month', now() at time zone public.app_tz()) at time zone public.app_tz());
 $$;

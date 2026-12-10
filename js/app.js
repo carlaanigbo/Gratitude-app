@@ -8,7 +8,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pad = n => String(n).padStart(2, '0');
 const dkey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseKey = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y, m-1, d); };
-const H = 3600e3, now = () => Date.now();
+const H = 3600e3, now = () => Date.now(); const PRAY_MS = 90*24*H;
 const APP = CFG.appName || 'Gratitude';
 
 // ---------- local preferences (this phone only) ----------
@@ -132,7 +132,7 @@ function renderOb(){
   }
   if (ob.step === 4){
     a.innerHTML = `<section class="ob">${st}<h2>Our community</h2><p>A few things to know about how sharing works here.</p>
-    <div class="rules"><div class="rule"><span class="ri">${ic('heart')}</span><div><b>Gratitude for the month</b><p>The gratitude feed starts fresh on the 1st of each month.</p></div></div><div class="rule"><span class="ri">${ic('hands')}</span><div><b>Prayers for a day</b><p>Prayer requests stay on the wall for 24 hours, then disappear.</p></div></div><div class="rule"><span class="ri">${ic('lock')}</span><div><b>Your journal is yours</b><p>Only you can ever see your Journal.</p></div></div></div>
+    <div class="rules"><div class="rule"><span class="ri">${ic('heart')}</span><div><b>Gratitude for the month</b><p>The gratitude feed starts fresh on the 1st of each month.</p></div></div><div class="rule"><span class="ri">${ic('hands')}</span><div><b>Prayers for 90 days</b><p>Prayer requests stay on the wall for 90 days, then disappear.</p></div></div><div class="rule"><span class="ri">${ic('lock')}</span><div><b>Your journal is yours</b><p>Only you can ever see your Journal.</p></div></div></div>
     <label class="check"><input type="checkbox" id="ok" ${ob.ok?'checked':''}>I accept the community rules, terms and privacy policy.</label>
     ${ob.err?`<p class="err" role="alert">${esc(ob.err)}</p>${ob.signedIn?'<button class="linkbtn" data-signout style="align-self:flex-start">Sign out and start again</button>':''}`:''}
     <div style="flex:1"></div><div class="row"><button class="btn ghost" data-go="3">Back</button><button class="btn" id="fin" style="flex:1" ${ob.ok?'':'disabled'}>Enter the app</button></div></section>`;
@@ -211,7 +211,7 @@ async function loadVerse(){
 function postHTML(p, kind){
   const person = p.anon ? { anon:true } : (S.people[p.author] || {});
   const who = p.anon ? (p.mine ? 'Anonymous (you)' : 'Anonymous') : esc(person.name || 'Member');
-  const left = kind==='prayer' ? `<span class="left">${Math.max(1, Math.ceil((p.ts+24*H-now())/H))}h left</span>` : '';
+  const left = kind==='prayer' ? `<span class="left">${(d=>d>1?d+' days left':'1 day left')(Math.ceil((p.ts+PRAY_MS-now())/(24*H)))}</span>` : '';
   const btn = kind==='prayer'
     ? `<button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${p.reactions} prayed</button>`
     : `<button class="react ${p.reacted?'on':''}" data-react="${p.id}" data-kind="gratitude" aria-pressed="${p.reacted}" aria-label="Purple heart">${ic('heart',p.reacted)}${p.reactions}</button>`;
@@ -233,7 +233,7 @@ async function renderHome(){
   if (feed === null) loadFeed('gratitude').then(() => { if (S.tab==='home' && S.feeds.gratitude) renderHome(); });
 }
 async function renderPrayer(){
-  const all = S.feeds.prayer; const live = (all||[]).filter(p => p.ts > now()-24*H && !(P.prayFilter && p.reacted));
+  const all = S.feeds.prayer; const live = (all||[]).filter(p => p.ts > now()-PRAY_MS && !(P.prayFilter && p.reacted));
   $('#main').innerHTML = `<div class="wa"><div class="wtop"><div class="iconbtn" style="background:#25d366;color:#fff;flex:none">${ic('wa')}</div><div style="flex:1"><b>Need someone to pray with you?</b><p class="small">Ask for personal prayer and our team will contact you.</p></div></div><button class="btn" data-personal style="width:100%;background:var(--purple)">Request personal prayer</button></div>
   <div class="sec" style="margin-bottom:0"><h2>Prayer wall</h2></div>
   <label class="pf"><input type="checkbox" data-pf ${P.prayFilter?'checked':''}><span>Hide prayers I’ve already prayed for</span></label>
@@ -316,13 +316,13 @@ async function exportJournal(){
 // ---------- composing ----------
 function compose(kind){
   const t = today(), isP = kind === 'prayer';
-  openSheet(`<h3>${isP?'Ask for prayer':'Give thanks'}</h3><p class="small" style="margin:0 0 10px">${isP?'Your request stays on the wall for 24 hours.':`${t.month}’s theme is ${t.theme}. ${t.prompt}`}</p><textarea id="ct" maxlength="400" placeholder="${isP?'What can we pray for?':'I am grateful for…'}"></textarea><div class="count" id="cc">0 / ${LIMIT}</div><label class="toggle">Post anonymously<input type="checkbox" id="an"></label><p class="err" id="cerr" role="alert"></p><div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="cs" style="flex:1" disabled>${isP?'Post prayer':'Share gratitude'}</button></div>`);
+  openSheet(`<h3>${isP?'Add a prayer':'Give thanks'}</h3><p class="small" style="margin:0 0 10px">${isP?'Your request stays on the wall for 90 days.':`${t.month}’s theme is ${t.theme}. ${t.prompt}`}</p><textarea id="ct" maxlength="400" placeholder="${isP?'What can we pray for?':'I am grateful for…'}"></textarea><div class="count" id="cc">0 / ${LIMIT}</div><label class="toggle">Post anonymously<input type="checkbox" id="an"></label><p class="err" id="cerr" role="alert"></p><div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="cs" style="flex:1" disabled>${isP?'Post prayer':'Share gratitude'}</button></div>`);
   const ta = $('#ct'), cc = $('#cc'), b = $('#cs');
   ta.oninput = () => { const n = ta.value.length; cc.textContent = n+' / '+LIMIT; cc.classList.toggle('over', n > LIMIT); b.disabled = !ta.value.trim() || n > LIMIT; };
   b.onclick = async () => { busy(b, true, 'Sharing…');
     const { error } = await sb.from('posts').insert({ kind, text:ta.value.trim(), anon:$('#an').checked, user_id:S.user.id });
     if (error){ busy(b, false); $('#cerr').textContent = friendly(error); return; }
-    closeSheet(); await loadFeed(kind); render(); toast(isP ? 'Your request is on the wall for 24 hours' : 'Thank you for sharing'); };
+    closeSheet(); await loadFeed(kind); render(); toast(isP ? 'Your request is on the wall for 90 days' : 'Thank you for sharing'); };
 }
 async function react(id, kind, btn){
   const p = (S.feeds[kind]||[]).find(x => x.id == id); if (!p) return;
@@ -478,7 +478,7 @@ document.addEventListener('click', async e => {
   else if (d.setfig !== undefined){ if (await saveProfile({ fig:+d.setfig, photo:null })){ closeSheet(); render(); toast('Picture updated'); } }
   else if (d.export !== undefined) exportJournal();
   else if (d.install !== undefined) install();
-  else if (d.about !== undefined) openSheet(`<h3>About</h3><p>A daily place for gratitude, Scripture and shared prayer.</p><p><b>Community rules.</b> Be kind and keep posts about gratitude and prayer. The gratitude feed starts fresh on the 1st of each month and prayer requests last 24 hours. Our team removes posts that are unkind or unsafe.</p><p><b>Your privacy.</b> Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.</p><p class="small">Scripture quotations are from the World English Bible, which is in the public domain. Ambience sounds are generated by your phone.</p><button class="btn" data-close style="width:100%">Close</button>`);
+  else if (d.about !== undefined) openSheet(`<h3>About</h3><p>A daily place for gratitude, Scripture and shared prayer.</p><p><b>Community rules.</b> Be kind and keep posts about gratitude and prayer. The gratitude feed starts fresh on the 1st of each month and prayer requests last 90 days. Our team removes posts that are unkind or unsafe.</p><p><b>Your privacy.</b> Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.</p><p class="small">Scripture quotations are from the World English Bible, which is in the public domain. Ambience sounds are generated by your phone.</p><button class="btn" data-close style="width:100%">Close</button>`);
   else if (d.signout !== undefined){ Snd.stop(); closeSheet(); await sb.auth.signOut(); S.user = null; S.profile = null; annShown = false; ob = freshOb(); render(); }
   else if (d.deact !== undefined) openSheet(`<h3>Deactivate your profile?</h3><p>Your profile and posts are hidden from others. Your Journal is kept, and you can come back any time.</p><div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" data-dodeact style="flex:1;background:#c0392b">Deactivate</button></div>`);
   else if (d.dodeact !== undefined){ Snd.stop(); if (await saveProfile({ deactivated:true })){ closeSheet(); ob = freshOb(); render(); } }
