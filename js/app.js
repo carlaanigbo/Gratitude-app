@@ -145,7 +145,7 @@ async function finishSignup(){
   const choices = { photo:ob.photo, fig:ob.fig ?? 0, theme:ob.theme, onboarded:true };
   try {
     if (!ob.signedIn){
-      const { data, error } = await sb.auth.signUp({ email:ob.email.trim(), password:ob.pass,
+      const { data, error } = await sb.auth.signUp({ email:ob.email.trim().toLowerCase(), password:ob.pass,
         options:{ data:{ name:ob.name.trim(), phone:ob.phone.trim() }, emailRedirectTo: location.origin + location.pathname } });
       if (error) throw error;
       if (!data.session){
@@ -166,7 +166,7 @@ function signInSheet(){
   <p class="err" id="sierr" role="alert"></p><button class="btn" id="sib" style="width:100%;margin-top:8px">Sign in</button></form>
   <button class="linkbtn" data-forgot style="margin-top:6px">Forgot your password?</button>`);
   $('#sif').onsubmit = async e => { e.preventDefault(); const b = $('#sib'); busy(b, true);
-    const { data, error } = await sb.auth.signInWithPassword({ email:$('#sie').value.trim(), password:$('#sip').value });
+    const { data, error } = await sb.auth.signInWithPassword({ email:$('#sie').value.trim().toLowerCase(), password:$('#sip').value });
     busy(b, false); if (error){ $('#sierr').textContent = friendly(error); return; }
     closeSheet(); await afterSignIn(data.user); if (S.profile?.onboarded && !S.profile.deactivated) toast('Welcome back, ' + S.profile.name); };
 }
@@ -455,5 +455,14 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => { if (e.target.matches('[data-pf]')){ P.prayFilter = e.target.checked; saveP(); renderPrayer(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden && !S.recovering) closeSheet(); });
 
+// Show/hide password: an eye button on every password box.
+const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYEOFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function addEyes(){ document.querySelectorAll('input[type=password]:not([data-eye])').forEach(inp => { inp.dataset.eye = '1';
+  const w = document.createElement('span'); w.className = 'pwwrap'; inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pweye'; b.setAttribute('aria-label','Show password'); b.innerHTML = EYE;
+  b.onclick = e => { e.preventDefault(); const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.innerHTML = show ? EYEOFF : EYE; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
+  w.appendChild(b); }); }
+new MutationObserver(addEyes).observe(document.body, { childList:true, subtree:true });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 boot();

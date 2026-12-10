@@ -133,3 +133,5 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .sharecard{position:relative;aspect-ratio:4/5;border-radius:20px;overflow:hidden;color:#fff;margin:10px 0}
 .sharecard .in{position:absolute;inset:0;padding:22px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(transparent 30%,#0008)}
 .sharecard q{font:500 24px/1.15 "Cormorant Garamond",serif;quotes:none}
+.pwwrap{position:relative;display:flex}.pwwrap input{flex:1;padding-right:52px!important}
+.pweye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;color:var(--mute)}.pweye svg{width:22px;height:22px}
