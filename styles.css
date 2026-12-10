@@ -82,8 +82,8 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 @media(prefers-reduced-motion:reduce){.react.on svg{animation:none}}
 .small{font-size:13px;color:var(--mute)}
 .pf{display:flex;align-items:center;gap:10px;margin:-2px 2px 8px;font-size:14px;font-weight:600;color:var(--mute);white-space:nowrap;min-height:44px}.pf input{width:20px;height:20px;flex:none;accent-color:var(--purple);margin:0}.pf span{overflow:hidden;text-overflow:ellipsis}
-.fab{position:fixed;z-index:7;right:max(18px,calc(50% - 222px));bottom:calc(env(safe-area-inset-bottom) + 92px);width:58px;height:58px;border-radius:50%;background:var(--acc);color:#fff;box-shadow:0 8px 22px #0003;display:grid;place-items:center}
-.fab svg{width:28px;height:28px}
+.fab{position:fixed;z-index:7;right:max(18px,calc(50% - 222px));bottom:calc(env(safe-area-inset-bottom) + 92px);height:56px;padding:0 22px 0 18px;border-radius:999px;background:linear-gradient(135deg,#9a62cc,#6a3c98);color:#fff;box-shadow:0 10px 24px #5a2f8a55,inset 0 1px 0 #ffffff40;display:flex;align-items:center;gap:10px;font:600 21px/1 "Cormorant Garamond",serif;white-space:nowrap}
+.fab svg{width:26px;height:26px;flex:none}
 .empty{text-align:center;color:var(--mute);padding:26px 10px}
 .offline{background:#c0392b;color:#fff;text-align:center;font-size:13px;font-weight:700;padding:4px}
 /* sheet */
@@ -135,3 +135,26 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .sharecard q{font:500 24px/1.15 "Cormorant Garamond",serif;quotes:none}
 .pwwrap{position:relative;display:flex}.pwwrap input{flex:1;padding-right:52px!important}
 .pweye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;color:var(--mute)}.pweye svg{width:22px;height:22px}
+
+.panel{position:relative}
+.sheetx{position:absolute;left:12px;top:10px;width:40px;height:40px;min-height:40px;border-radius:50%;display:grid;place-items:center;color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent);z-index:2}.sheetx svg{width:20px;height:20px}
+.panel .grab{margin-bottom:38px}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.trio .btn{padding:12px 6px;font-size:14px;white-space:nowrap}.trio svg{width:18px;height:18px;flex:none}
+
+/* announcement banner */
+.ann{position:fixed;z-index:40;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translate(-50%,-140%);width:calc(100% - 24px);max-width:456px;display:flex;gap:12px;align-items:flex-start;padding:14px 12px 14px 14px;border-radius:22px;color:#fff;background:linear-gradient(135deg,#9a62cc,#5e3489);box-shadow:0 18px 40px #3a1f5a55,inset 0 1px 0 #ffffff33;transition:transform .35s cubic-bezier(.2,.9,.3,1.2)}
+.ann.in{transform:translate(-50%,0)}
+.annicon{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:24px;background:#ffffff26;box-shadow:inset 0 0 0 1px #ffffff40}
+.anntext{flex:1}.anntext b{display:block;font:600 21px/1.15 "Cormorant Garamond",serif;margin-top:2px}
+.anntext p{margin:4px 0 0;font-size:14px;line-height:1.4;color:#f3e9ff;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.annmore{min-height:32px;margin-top:6px;padding:4px 14px;border-radius:999px;background:#fff;color:#5e3489;font-weight:700;font-size:13px}
+.annx{flex:none;width:36px;height:36px;min-height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;background:#ffffff1f}.annx svg{width:18px;height:18px}
+@media(prefers-reduced-motion:reduce){.ann{transition:none}}
+.annfull{position:fixed;inset:0;z-index:45;background:var(--bg);overflow:auto;max-width:480px;margin:0 auto}
+.annhero{position:relative;height:240px}
+.annfx{top:calc(env(safe-area-inset-top) + 12px);left:14px;background:#ffffffcc;color:#2a2622}
+.annbig{position:absolute;left:50%;bottom:-1px;transform:translate(-50%,50%);width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:40px;background:linear-gradient(135deg,#9a62cc,#5e3489);box-shadow:0 10px 26px #3a1f5a55;border:4px solid var(--bg);z-index:1}
+.annfull article{padding:56px 22px calc(env(safe-area-inset-bottom) + 30px)}
+.annfull h2{font:600 34px/1.1 "Cormorant Garamond",serif;margin:0 0 10px;text-align:center}
+.annfull .lead{font-weight:600;color:var(--purple);text-align:center}
+.annfull p{white-space:pre-line}

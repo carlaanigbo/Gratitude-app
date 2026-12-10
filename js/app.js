@@ -44,9 +44,9 @@ function avatarHTML(o, cls='av'){
 function ago(ts){ const m = Math.round((now()-ts)/60e3); if (m<1) return 'just now'; if (m<60) return m+' min ago'; const h = Math.round(m/60); if (h<24) return h+'h ago'; const d = Math.round(h/24); return d===1 ? 'yesterday' : d+' days ago'; }
 function toast(t){ document.querySelectorAll('.toast').forEach(x=>x.remove()); const el = document.createElement('div'); el.className='toast'; el.textContent=t; el.setAttribute('role','status'); document.body.appendChild(el); setTimeout(()=>el.remove(), 2600); }
 function today(){ const d = new Date(), th = THEMES12[d.getMonth()]; return { d, month:MONTHS[d.getMonth()], theme:th[0], prompt:th[2] }; }
-function openSheet(html){ $('#panel').innerHTML = '<div class="grab"></div>'+html; $('#sheet').hidden = false; const f = $('#panel').querySelector('textarea,input:not([type=checkbox]):not([type=file]):not([type=range])'); if (f) setTimeout(()=>f.focus(), 60); }
+function openSheet(html){ $('#panel').innerHTML = '<div class="grab"></div>'+(S.recovering?'':'<button class="sheetx" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>')+html; $('#sheet').hidden = false; const f = $('#panel').querySelector('textarea,input:not([type=checkbox]):not([type=file]):not([type=range])'); if (f) setTimeout(()=>f.focus(), 60); }
 function closeSheet(){ $('#sheet').hidden = true; $('#panel').innerHTML = ''; }
-function busy(btn, on, label){ if (!btn) return; if (on){ btn.dataset.label = btn.textContent; btn.textContent = label || 'Please wait…'; btn.disabled = true; } else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; } }
+function busy(btn, on, label){ if (!btn) return; if (on){ btn._html = btn.innerHTML; btn.textContent = label || 'Please wait…'; btn.disabled = true; } else { if (btn._html !== undefined) btn.innerHTML = btn._html; btn.disabled = false; } }
 
 // ---------- start ----------
 async function boot(){
@@ -87,7 +87,7 @@ const freshOb = () => ({ step:0, name:'', email:'', pass:'', phone:'', photo:nul
 let ob = freshOb();
 function render(){
   if (!S.user || !S.profile || !S.profile.onboarded || S.profile.deactivated){ renderOb(); return; }
-  applyAcc(S.profile.theme); renderApp();
+  applyAcc(S.profile.theme); renderApp(); maybeAnnounce();
 }
 function renderOb(){
   const a = $('#app'); applyAcc(ob.theme);
@@ -190,7 +190,7 @@ function photoData(file, cb){ const r = new FileReader(); r.onload = () => { con
 function renderApp(){
   const u = S.profile, t = today(); const tabs = [['journal','Journal','book'],['home','Home','home'],['prayer','Prayer','hands']];
   const title = { home:t.month+' · '+t.theme, journal:'Journal', prayer:'Prayer' }[S.tab];
-  $('#app').innerHTML = `${navigator.onLine?'':'<div class="offline">You are offline. Changes will need a connection.</div>'}<header class="top"><b>${title}</b><button class="iconbtn" data-snd aria-label="${Snd.on?'Pause':'Play'} ambience">${ic(Snd.on?'pause':'note')}</button><button class="me" data-settings aria-label="Settings">${avatarHTML(u)}</button></header><main id="main"></main>${S.tab==='prayer'?`<button class="fab" data-compose="prayer" aria-label="Post a prayer request">${ic('plus')}</button>`:''}<nav class="tabs">${tabs.map(([k,l,i])=>`<button class="tab ${k==='home'?'home':''} ${S.tab===k?'on':''}" data-tab="${k}" aria-current="${S.tab===k?'page':'false'}">${k==='home'?`<span class="ring">${ic(i)}</span>`:ic(i)}${l}</button>`).join('')}</nav>`;
+  $('#app').innerHTML = `${navigator.onLine?'':'<div class="offline">You are offline. Changes will need a connection.</div>'}<header class="top"><b>${title}</b><button class="iconbtn" data-snd aria-label="${Snd.on?'Pause':'Play'} ambience">${ic(Snd.on?'pause':'note')}</button><button class="me" data-settings aria-label="Settings">${avatarHTML(u)}</button></header><main id="main"></main>${S.tab==='prayer'?`<button class="fab" data-compose="prayer">${ic('hands')}<span>Add a prayer</span></button>`:''}<nav class="tabs">${tabs.map(([k,l,i])=>`<button class="tab ${k==='home'?'home':''} ${S.tab===k?'on':''}" data-tab="${k}" aria-current="${S.tab===k?'page':'false'}">${k==='home'?`<span class="ring">${ic(i)}</span>`:ic(i)}${l}</button>`).join('')}</nav>`;
   ({ home:renderHome, journal:renderJournal, prayer:renderPrayer })[S.tab]();
 }
 async function refreshTab(){ if (S.tab === 'home'){ await loadFeed('gratitude'); if (S.tab==='home') renderHome(); } else if (S.tab === 'prayer'){ await loadFeed('prayer'); if (S.tab==='prayer') renderPrayer(); } }
@@ -237,7 +237,7 @@ async function renderPrayer(){
   $('#main').innerHTML = `<div class="wa"><div class="wtop"><div class="iconbtn" style="background:#25d366;color:#fff;flex:none">${ic('wa')}</div><div style="flex:1"><b>Need someone to pray with you?</b><p class="small">Ask for personal prayer and our team will contact you.</p></div></div><button class="btn" data-personal style="width:100%;background:var(--purple)">Request personal prayer</button></div>
   <div class="sec" style="margin-bottom:0"><h2>Prayer wall</h2></div>
   <label class="pf"><input type="checkbox" data-pf ${P.prayFilter?'checked':''}><span>Hide prayers I’ve already prayed for</span></label>
-  ${all===null?'<p class="empty">Loading…</p>':live.length?live.map(p=>postHTML(p,'prayer')).join(''):'<p class="empty">No requests right now. Tap + to ask for prayer.</p>'}`;
+  ${all===null?'<p class="empty">Loading…</p>':live.length?live.map(p=>postHTML(p,'prayer')).join(''):'<p class="empty">No requests right now. Tap “Add a prayer” to ask for prayer.</p>'}`;
   if (all === null) loadFeed('prayer').then(() => { if (S.tab==='prayer' && S.feeds.prayer) renderPrayer(); });
 }
 
@@ -357,8 +357,7 @@ function shareText(){ const t = today(), v = S.verse; return v ? `${t.month}: ${
 function share(){
   const t = today(), v = S.verse || { text:'', reference:'' }; const txt = shareText();
   openSheet(`<h3>Share today’s verse</h3><div class="sharecard">${scene(S.profile.theme)}<div class="in"><small style="font-weight:700">${t.month} · ${t.theme}</small><q>${esc(v.text)}</q><b>${esc(v.reference)}</b></div></div>
-  <button class="btn" data-shareimg style="width:100%">${ic('share')} Share as a picture</button>
-  <div class="duo"><button class="btn soft" data-copy>Copy text</button><a class="btn soft" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">WhatsApp</a></div>`);
+  <div class="trio"><button class="btn" data-shareimg>${ic('share')} Picture</button><button class="btn soft" data-copy>Copy text</button><a class="btn soft" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">WhatsApp</a></div>`);
 }
 function wrap(ctx, text, maxW){ const words = text.split(/\s+/), lines = []; let line = ''; for (const w of words){ const tt = line ? line+' '+w : w; if (ctx.measureText(tt).width > maxW && line){ lines.push(line); line = w; } else line = tt; } if (line) lines.push(line); return lines; }
 async function shareImage(){
@@ -411,6 +410,39 @@ function install(){
 function refreshSnd(){ document.querySelectorAll('[data-snd],[data-preview]').forEach(b => b.innerHTML = ic(Snd.on ? 'pause' : (b.classList.contains('iconbtn') ? 'note' : 'play'))); }
 function playSound(k){ if (Snd.on) Snd.stop(); else if (!Snd.start(k)) toast('Sound is not available in this browser'); refreshSnd(); }
 
+// ---------- announcement banners (content and frequency come from the admin Sheet) ----------
+let annShown = false; const annSession = new Set();
+async function maybeAnnounce(){
+  if (annShown) return; annShown = true;
+  const { data, error } = await sb.from('announcements').select('*').order('id', { ascending:false });
+  if (error || !data || !data.length) return;
+  const seen = JSON.parse(localStorage.getItem('gratitude-ann') || '{}'), today = dkey(new Date()), ver = x => [x.title, x.summary, x.body].join('|');
+  const a = data.find(x => { const sn = seen[x.id];
+    if (x.frequency === 'always') return !annSession.has(x.id);
+    if (x.frequency === 'daily') return !sn || sn.day !== today;
+    return !sn || sn.ver !== ver(x); });
+  if (!a) return;
+  seen[a.id] = { day:today, ver:ver(a) }; localStorage.setItem('gratitude-ann', JSON.stringify(seen)); annSession.add(a.id);
+  showBanner(a);
+}
+function showBanner(a){
+  document.querySelectorAll('.ann').forEach(x => x.remove());
+  const el = document.createElement('div'); el.className = 'ann'; el.setAttribute('role','dialog'); el.setAttribute('aria-label', a.title);
+  el.innerHTML = `<div class="annicon">${esc(a.icon || '✨')}</div><div class="anntext"><b>${esc(a.title)}</b>${a.summary?`<p>${esc(a.summary)}</p>`:''}${a.body?'<button class="annmore">Read more</button>':''}</div><button class="annx" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
+  const close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 350); };
+  el.querySelector('.annx').onclick = close;
+  const more = el.querySelector('.annmore'); if (more) more.onclick = () => { close(); showAnnFull(a); };
+}
+function showAnnFull(a){
+  const el = document.createElement('div'); el.className = 'annfull'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
+  const paras = String(a.body).split(/\n\s*\n|\n/).filter(x => x.trim()).map(x => `<p>${esc(x)}</p>`).join('');
+  el.innerHTML = `<div class="annhero">${scene(S.profile?.theme || 'shore')}<button class="sheetx annfx" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="annbig">${esc(a.icon || '✨')}</div></div><article><h2>${esc(a.title)}</h2>${a.summary?`<p class="lead">${esc(a.summary)}</p>`:''}${paras}<button class="btn" style="width:100%;margin-top:18px">Close</button></article>`;
+  document.body.appendChild(el); document.body.style.overflow = 'hidden';
+  const close = () => { el.remove(); document.body.style.overflow = ''; };
+  el.querySelector('.annfx').onclick = close; el.querySelector('article .btn').onclick = close;
+}
+
 // ---------- taps ----------
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,a,.sheet'); if (!t) return; const d = t.dataset;
@@ -447,7 +479,7 @@ document.addEventListener('click', async e => {
   else if (d.export !== undefined) exportJournal();
   else if (d.install !== undefined) install();
   else if (d.about !== undefined) openSheet(`<h3>About</h3><p>A daily place for gratitude, Scripture and shared prayer.</p><p><b>Community rules.</b> Be kind and keep posts about gratitude and prayer. The gratitude feed starts fresh on the 1st of each month and prayer requests last 24 hours. Our team removes posts that are unkind or unsafe.</p><p><b>Your privacy.</b> Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.</p><p class="small">Scripture quotations are from the World English Bible, which is in the public domain. Ambience sounds are generated by your phone.</p><button class="btn" data-close style="width:100%">Close</button>`);
-  else if (d.signout !== undefined){ Snd.stop(); closeSheet(); await sb.auth.signOut(); S.user = null; S.profile = null; ob = freshOb(); render(); }
+  else if (d.signout !== undefined){ Snd.stop(); closeSheet(); await sb.auth.signOut(); S.user = null; S.profile = null; annShown = false; ob = freshOb(); render(); }
   else if (d.deact !== undefined) openSheet(`<h3>Deactivate your profile?</h3><p>Your profile and posts are hidden from others. Your Journal is kept, and you can come back any time.</p><div class="row"><button class="btn ghost" data-close>Cancel</button><button class="btn" data-dodeact style="flex:1;background:#c0392b">Deactivate</button></div>`);
   else if (d.dodeact !== undefined){ Snd.stop(); if (await saveProfile({ deactivated:true })){ closeSheet(); ob = freshOb(); render(); } }
   else if (d.reactivate !== undefined){ if (await saveProfile({ deactivated:false })){ S.feeds = { gratitude:null, prayer:null }; render(); toast('Welcome back'); } }

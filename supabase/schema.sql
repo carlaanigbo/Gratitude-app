@@ -202,6 +202,28 @@ $$;
 revoke execute on function public.admin_members() from public, anon, authenticated;
 grant execute on function public.admin_members() to service_role;
 
+-- ---------- Announcement banners (managed from the admin Sheet) ----------
+create table if not exists public.announcements (
+  id bigint primary key,
+  active boolean not null default true,
+  icon text not null default '✨' check (char_length(icon) <= 16),
+  title text not null check (char_length(title) between 1 and 80),
+  summary text not null default '' check (char_length(summary) <= 300),
+  body text not null default '' check (char_length(body) <= 5000),
+  frequency text not null default 'once' check (frequency in ('once','daily','always')),
+  starts date,
+  ends date,
+  updated_at timestamptz not null default now()
+);
+alter table public.announcements enable row level security;
+drop policy if exists "members see live announcements" on public.announcements;
+create policy "members see live announcements" on public.announcements for select to authenticated
+  using (active and (starts is null or starts <= (now() at time zone public.app_tz())::date)
+                and (ends is null or ends >= (now() at time zone public.app_tz())::date));
+revoke all on public.announcements from anon, authenticated;
+grant select on public.announcements to authenticated;
+grant all on public.announcements to service_role;
+
 -- ---------- Tidy-up: remove expired posts every night ----------
 create or replace function public.cleanup_expired() returns void
 language sql security definer set search_path = public as $$

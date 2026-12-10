@@ -10,6 +10,8 @@
  *    link to start the chat. Tick "Done?" and choose "Close ticked requests": the number is deleted.
  *  - Verses tab: the 366 daily verses. Edit any cell, then choose "Upload verses to the app".
  *  - Members tab: everyone who has registered (name, email, dates). Refreshed every 10 minutes.
+ *  - Announcements tab: banners shown at the top of the app. Fill a row, tick Show?, choose how often
+ *    (Once, Once a day, Every visit), then choose "Publish announcements". Untick Show? to stop one.
  *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
@@ -34,6 +36,8 @@ function onOpen() {
     .addItem('Load verses from the app', 'loadVerses')
     .addItem('Upload verses to the app', 'uploadVerses')
     .addSeparator()
+    .addItem('Publish announcements', 'publishAnnouncements')
+    .addSeparator()
     .addItem('Save settings to the app', 'saveSettings')
     .addToUi();
 }
@@ -53,7 +57,7 @@ function connect() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncPersonal').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
-  loadSettings(); loadVerses(); refreshPosts(); refreshMembers(); syncPersonal();
+  loadSettings(); loadAnnouncements(); loadVerses(); refreshPosts(); refreshMembers(); syncPersonal();
   ui.alert('Connected. New personal prayer requests will be checked every 10 minutes and emailed to ' + Session.getEffectiveUser().getEmail() + '.');
 }
 
@@ -76,6 +80,7 @@ var TABS = {
   'Prayer wall':     ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Prayed', 'ID'],
   'Personal prayer': ['Done?', 'Received', 'Name', 'WhatsApp', 'Best time', 'Request', 'ID'],
   'Verses':          ['month', 'day', 'theme', 'reference', 'text', 'reflection'],
+  'Announcements':   ['Show?', 'Icon', 'Title', 'Short text', 'Full text (Read more)', 'How often', 'Start date', 'End date', 'ID'],
   'Members':         ['Name', 'Email', 'Joined', 'Last signed in', 'Status'],
   'Settings':        ['Setting', 'Value', 'Notes'],
   'Archive':         ['Date', 'Members', 'Gratitude posts this month', 'Prayers in last 24h', 'Personal requests waiting']
@@ -202,4 +207,50 @@ function refreshMembers() {
   if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows.map(function (r) {
     return [r.name, r.email, fmt(r.joined), r.last_sign_in ? fmt(r.last_sign_in) : '', r.deactivated ? 'Deactivated' : 'Active'];
   }));
+}
+
+// ---------- announcements ----------
+var FREQ = { 'Once': 'once', 'Once a day': 'daily', 'Every visit': 'always' };
+function annSheet() {
+  var sh = sheet('Announcements');
+  if (sh.getMaxRows() > 1) {
+    sh.getRange(2, 1, sh.getMaxRows() - 1, 1).insertCheckboxes();
+    sh.getRange(2, 6, sh.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(FREQ), true).build());
+    sh.getRange(2, 7, sh.getMaxRows() - 1, 2).setNumberFormat('yyyy-mm-dd');
+    sh.getRange('D:E').setWrap(true);
+  }
+  return sh;
+}
+function loadAnnouncements() {
+  var rows = api('get', 'announcements?select=*&order=id.asc'), sh = annSheet();
+  var back = {}; Object.keys(FREQ).forEach(function (k) { back[FREQ[k]] = k; });
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 9).clearContent();
+  annSheet();
+  if (!rows.length) {
+    sh.getRange(2, 1, 1, 8).setValues([[false, '🙏', 'Welcome to Gratitude app', 'Read today’s verse, give thanks and pray for one another.', 'This is an example announcement. Change the words, tick Show?, then choose Gratitude admin > Publish announcements.', 'Once', '', '']]);
+    return;
+  }
+  sh.getRange(2, 1, rows.length, 9).setValues(rows.map(function (r) {
+    return [r.active, r.icon, r.title, r.summary, r.body, back[r.frequency] || 'Once', r.starts ? new Date(r.starts + 'T12:00:00') : '', r.ends ? new Date(r.ends + 'T12:00:00') : '', r.id];
+  }));
+}
+function publishAnnouncements() {
+  var ui = SpreadsheetApp.getUi(), sh = annSheet(); if (sh.getLastRow() < 2) return;
+  var range = sh.getRange(2, 1, sh.getLastRow() - 1, 9), vals = range.getValues(), out = [], bad = [];
+  var maxId = vals.reduce(function (m, r) { return Math.max(m, Number(r[8]) || 0); }, 0);
+  var d = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz(), 'yyyy-MM-dd') : (String(v).trim() || null); };
+  vals.forEach(function (r, i) {
+    if (String(r[2]).trim() === '') return;
+    if (!r[8]) { r[8] = ++maxId; sh.getRange(i + 2, 9).setValue(r[8]); }
+    var f = FREQ[String(r[5]).trim()]; if (!f) bad.push(i + 2);
+    out.push({ id: Number(r[8]), active: r[0] === true, icon: String(r[1]).trim() || '✨', title: String(r[2]).trim().slice(0, 80),
+      summary: String(r[3]).trim().slice(0, 300), body: String(r[4]).trim().slice(0, 5000), frequency: f || 'once',
+      starts: d(r[6]), ends: d(r[7]), updated_at: new Date().toISOString() });
+  });
+  if (bad.length) { ui.alert('Please choose How often (Once, Once a day or Every visit) in row(s) ' + bad.join(', ') + '.'); return; }
+  if (out.length) api('post', 'announcements?on_conflict=id', out, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+  var keep = out.map(function (o) { return o.id; });
+  api('delete', 'announcements?id=not.in.(' + (keep.length ? keep.join(',') : '0') + ')');
+  var live = out.filter(function (o) { return o.active; }).length;
+  ui.alert('Announcements published. ' + live + ' showing in the app. Members see them the next time they open it.');
 }
