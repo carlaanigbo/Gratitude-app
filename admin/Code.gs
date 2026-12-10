@@ -216,7 +216,7 @@ function annSheet() {
   if (sh.getMaxRows() > 1) {
     sh.getRange(2, 1, sh.getMaxRows() - 1, 1).insertCheckboxes();
     sh.getRange(2, 6, sh.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(FREQ), true).build());
-    sh.getRange(2, 7, sh.getMaxRows() - 1, 2).setNumberFormat('yyyy-mm-dd');
+    sh.getRange(2, 7, sh.getMaxRows() - 1, 2).setNumberFormat('yyyy-mm-dd').setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).setHelpText('Double-click to pick a date, or leave empty').build());
     sh.getRange('D:E').setWrap(true);
   }
   return sh;
@@ -238,15 +238,22 @@ function publishAnnouncements() {
   var ui = SpreadsheetApp.getUi(), sh = annSheet(); if (sh.getLastRow() < 2) return;
   var range = sh.getRange(2, 1, sh.getLastRow() - 1, 9), vals = range.getValues(), out = [], bad = [];
   var maxId = vals.reduce(function (m, r) { return Math.max(m, Number(r[8]) || 0); }, 0);
-  var d = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz(), 'yyyy-MM-dd') : (String(v).trim() || null); };
+  var badDates = [];
+  var d = function (v, row) {
+    if (v instanceof Date) return Utilities.formatDate(v, tz(), 'yyyy-MM-dd');
+    var t = String(v).trim(); if (!t) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    badDates.push(row); return null;
+  };
   vals.forEach(function (r, i) {
     if (String(r[2]).trim() === '') return;
     if (!r[8]) { r[8] = ++maxId; sh.getRange(i + 2, 9).setValue(r[8]); }
     var f = FREQ[String(r[5]).trim()]; if (!f) bad.push(i + 2);
     out.push({ id: Number(r[8]), active: r[0] === true, icon: String(r[1]).trim() || '✨', title: String(r[2]).trim().slice(0, 80),
       summary: String(r[3]).trim().slice(0, 300), body: String(r[4]).trim().slice(0, 5000), frequency: f || 'once',
-      starts: d(r[6]), ends: d(r[7]), updated_at: new Date().toISOString() });
+      starts: d(r[6], i + 2), ends: d(r[7], i + 2), updated_at: new Date().toISOString() });
   });
+  if (badDates.length) { ui.alert('Please fix the dates in row(s) ' + badDates.join(', ') + '. Double-click the date cell and pick a day from the calendar, or leave it empty.'); return; }
   if (bad.length) { ui.alert('Please choose How often (Once, Once a day or Every visit) in row(s) ' + bad.join(', ') + '.'); return; }
   if (out.length) api('post', 'announcements?on_conflict=id', out, { Prefer: 'resolution=merge-duplicates,return=minimal' });
   var keep = out.map(function (o) { return o.id; });
