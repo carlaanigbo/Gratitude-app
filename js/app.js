@@ -190,7 +190,7 @@ function photoData(file, cb){ const r = new FileReader(); r.onload = () => { con
 function renderApp(){
   const u = S.profile, t = today(); const tabs = [['journal','Journal','book'],['home','Home','home'],['prayer','Prayer','hands']];
   const title = { home:t.month+' · '+t.theme, journal:'Journal', prayer:'Prayer' }[S.tab];
-  $('#app').innerHTML = `${navigator.onLine?'':'<div class="offline">You are offline. Changes will need a connection.</div>'}<header class="top"><b>${title}</b><button class="iconbtn" data-snd aria-label="${Snd.on?'Pause':'Play'} ambience">${ic(Snd.on?'pause':'note')}</button><button class="me" data-settings aria-label="Settings">${avatarHTML(u)}</button></header><main id="main"></main>${S.tab==='prayer'?`<button class="fab" data-compose="prayer">${ic('hands')}<span>Add a prayer</span></button>`:''}<nav class="tabs">${tabs.map(([k,l,i])=>`<button class="tab ${k==='home'?'home':''} ${S.tab===k?'on':''}" data-tab="${k}" aria-current="${S.tab===k?'page':'false'}">${k==='home'?`<span class="ring">${ic(i)}</span>`:ic(i)}${l}</button>`).join('')}</nav>`;
+  $('#app').innerHTML = `${navigator.onLine?'':'<div class="offline">You are offline. Changes will need a connection.</div>'}<header class="top"><b>${title}</b><button class="iconbtn" data-snd aria-label="${Snd.on?'Pause':'Play'} ambience">${ic(Snd.on?'pause':'note')}</button><button class="me" data-settings aria-label="Settings">${avatarHTML(u)}</button></header><main id="main"></main>${S.tab==='prayer'?`<button class="fab" data-compose="prayer">${ic('hands')}<span>Add a prayer</span></button>`:S.tab==='home'?`<button class="fab" data-compose="gratitude">${ic('hands')}<span>Give thanks</span></button>`:''}<nav class="tabs">${tabs.map(([k,l,i])=>`<button class="tab ${k==='home'?'home':''} ${S.tab===k?'on':''}" data-tab="${k}" aria-current="${S.tab===k?'page':'false'}">${k==='home'?`<span class="ring">${ic(i)}</span>`:ic(i)}${l}</button>`).join('')}</nav>`;
   ({ home:renderHome, journal:renderJournal, prayer:renderPrayer })[S.tab]();
 }
 async function refreshTab(){ if (S.tab === 'home'){ await loadFeed('gratitude'); if (S.tab==='home') renderHome(); } else if (S.tab === 'prayer'){ await loadFeed('prayer'); if (S.tab==='prayer') renderPrayer(); } }
@@ -222,12 +222,12 @@ async function renderHome(){
   const qcls = v && v.text.length > 260 ? 'xlong' : v && v.text.length > 150 ? 'long' : '';
   const feed = S.feeds.gratitude;
   $('#main').innerHTML = `<div class="hero">${scene(S.profile.theme)}<div class="in"><small>Theme of the month · ${t.month}</small><h1>${t.theme}</h1></div></div>
-  <section class="verse"><button class="thanks" data-compose="gratitude">${ic('heart',1)} Give thanks</button>
+  <section class="verse">
   <div class="ref">Verse for ${t.d.getDate()} ${t.month}${v?' · '+esc(v.reference):''}</div>
   ${v?`<q class="serif ${qcls}">${esc(v.text)}</q><div class="note">${esc(v.reflection)}</div>`:'<q class="serif">Loading today’s verse…</q>'}
   <div class="duo"><button class="btn soft" data-share>${ic('share')} Share</button><button class="btn soft" data-journal>${ic('book')} Today’s journal</button></div></section>
   <div class="sec"><h2>Gratitude this month</h2><span>Clears on 1 ${nextM}</span></div>
-  <div id="feed">${feed===null?'<p class="empty">Loading…</p>':feed.length?feed.map(p=>postHTML(p,'gratitude')).join(''):'<p class="empty">Be the first to give thanks this month.</p>'}</div>
+  <div id="feed">${feed===null?'<p class="empty">Loading…</p>':feed.length?feed.map(p=>postHTML(p,'gratitude')).join(''):'<p class="empty">Be the first to give thanks this month. Tap “Give thanks” below.</p>'}</div>
   <p class="small" style="text-align:center;margin-top:18px">Scripture: World English Bible (public domain)</p>`;
   if (!v) loadVerse().then(() => { if (S.tab==='home' && S.verse) renderHome(); });
   if (feed === null) loadFeed('gratitude').then(() => { if (S.tab==='home' && S.feeds.gratitude) renderHome(); });
