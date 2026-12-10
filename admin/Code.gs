@@ -9,7 +9,7 @@
  *  - Personal prayer tab: new requests arrive every 10 minutes and you get an email. Tap the WhatsApp
  *    link to start the chat. Tick "Done?" and choose "Close ticked requests": the number is deleted.
  *  - Verses tab: the 366 daily verses. Edit any cell, then choose "Upload verses to the app".
- *  - Members tab: everyone who has registered (name, email, dates). Refreshed daily or from the menu.
+ *  - Members tab: everyone who has registered (name, email, dates). Refreshed every 10 minutes.
  *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
@@ -118,6 +118,7 @@ function deleteTicked() {
 // ---------- personal prayer ----------
 function syncPersonal() {
   try { refreshPosts(); } catch (e) { console.log('refreshPosts: ' + e.message); }
+  try { refreshMembers(); } catch (e) { console.log('refreshMembers: ' + e.message); }
   var sh = sheet('Personal prayer'), props = PropertiesService.getScriptProperties();
   var last = Number(props.getProperty('LAST_PERSONAL') || 0);
   var rows = api('get', 'personal_prayers?select=*&id=gt.' + last + '&order=id.asc');
