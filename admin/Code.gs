@@ -4,7 +4,7 @@
  * A new menu "Gratitude admin" appears. Start with "1. Connect to the app".
  *
  * What it does
- *  - Gratitude / Prayer wall tabs: see every live post (with the real name, even for anonymous posts),
+ *  - Gratitude / Prayer wall tabs (refreshed every 10 minutes): see every live post (with the real name, even for anonymous posts),
  *    tick "Delete?" and choose "Delete ticked posts" to remove offensive posts from the app.
  *  - Personal prayer tab: new requests arrive every 10 minutes and you get an email. Tap the WhatsApp
  *    link to start the chat. Tick "Done?" and choose "Close ticked requests": the number is deleted.
@@ -93,9 +93,11 @@ function fmt(iso) { return Utilities.formatDate(new Date(iso), tz(), 'd MMM yyyy
 function refreshPosts() {
   var posts = api('get', 'posts?select=id,kind,anon,text,created_at,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
   [['Gratitude', 'gratitude'], ['Prayer wall', 'prayer']].forEach(function (pair) {
-    var sh = sheet(pair[0]); clearBody(sh);
+    var sh = sheet(pair[0]), ticked = {};
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) { if (r[0] === true) ticked[r[6]] = true; });
+    clearBody(sh);
     var rows = posts.filter(function (p) { return p.kind === pair[1]; }).map(function (p) {
-      return [false, fmt(p.created_at), (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
+      return [ticked[p.id] === true, fmt(p.created_at), (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
     });
     if (rows.length) { sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows); sh.getRange(2, 1, rows.length, 1).insertCheckboxes(); }
     sh.getRange('E:E').setWrap(true);
@@ -115,6 +117,7 @@ function deleteTicked() {
 
 // ---------- personal prayer ----------
 function syncPersonal() {
+  try { refreshPosts(); } catch (e) { console.log('refreshPosts: ' + e.message); }
   var sh = sheet('Personal prayer'), props = PropertiesService.getScriptProperties();
   var last = Number(props.getProperty('LAST_PERSONAL') || 0);
   var rows = api('get', 'personal_prayers?select=*&id=gt.' + last + '&order=id.asc');
