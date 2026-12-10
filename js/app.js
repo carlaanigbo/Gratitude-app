@@ -226,7 +226,7 @@ async function renderHome(){
   <div class="ref">Verse for ${t.d.getDate()} ${t.month}${v?' · '+esc(v.reference):''}</div>
   ${v?`<q class="serif ${qcls}">${esc(v.text)}</q><div class="note">${esc(v.reflection)}</div>`:'<q class="serif">Loading today’s verse…</q>'}
   <div class="duo"><button class="btn soft" data-share>${ic('share')} Share</button><button class="btn soft" data-journal>${ic('book')} Today’s journal</button></div></section>
-  <div class="sec"><h2>Gratitude this month</h2><span>Clears on 1 ${nextM}</span></div>
+  <div class="sec"><h2>Gratitude wall</h2><span>Clears on 1 ${nextM}</span></div>
   <div id="feed">${feed===null?'<p class="empty">Loading…</p>':feed.length?feed.map(p=>postHTML(p,'gratitude')).join(''):'<p class="empty">Be the first to give thanks this month. Tap “Give thanks” below.</p>'}</div>
   <p class="small" style="text-align:center;margin-top:18px">Scripture: World English Bible (public domain)</p>`;
   if (!v) loadVerse().then(() => { if (S.tab==='home' && S.verse) renderHome(); });
