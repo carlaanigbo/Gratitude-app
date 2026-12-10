@@ -57,6 +57,7 @@ function connect() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncPersonal').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
+  ScriptApp.newTrigger('onTeamPrayerEdit').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
   loadSettings(); loadAnnouncements(); loadVerses(); refreshPosts(); refreshMembers(); syncPersonal();
   ui.alert('Connected. New personal prayer requests will be checked every 10 minutes and emailed to ' + Session.getEffectiveUser().getEmail() + '.');
 }
@@ -96,6 +97,7 @@ function fmt(iso) { return Utilities.formatDate(new Date(iso), tz(), 'd MMM yyyy
 
 // ---------- moderation ----------
 function refreshPosts() {
+  try { ensureEditTrigger(); } catch (e) { console.log('edit trigger: ' + e.message); }
   var posts = api('get', 'posts?select=id,kind,anon,text,created_at,extra_prayers,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
   var byId = {}; posts.forEach(function (p) { byId[p.id] = p; });
   [['Gratitude', 'gratitude'], ['Prayer wall', 'prayer']].forEach(function (pair) {
@@ -120,6 +122,22 @@ function refreshPosts() {
     sh.getRange('E:E').setWrap(true);
     if (prayer) sh.getRange(1, 8, Math.max(rows.length + 1, 2), 1).setBackground('#efe6f7');
   });
+}
+// Sends a Team prayers number to the app as soon as it is typed (no refresh needed).
+function onTeamPrayerEdit(e) {
+  if (!e || !e.range) return;
+  var sh = e.range.getSheet(); if (sh.getName() !== 'Prayer wall' || e.range.getColumn() > 8 || e.range.getLastColumn() < 8 || e.range.getRow() < 2) return;
+  var first = Math.max(2, e.range.getRow()), n = e.range.getLastRow() - first + 1; if (n < 1) return;
+  sh.getRange(first, 7, n, 2).getValues().forEach(function (r) {
+    if (!r[0] || r[1] === '') return;
+    var v = Math.max(0, Math.min(100000, Math.floor(Number(r[1]) || 0)));
+    try { api('patch', 'posts?id=eq.' + r[0], { extra_prayers: v }); } catch (err) { console.log('team prayers: ' + err.message); }
+  });
+  SpreadsheetApp.getActive().toast('Team prayers sent to the app', 'Gratitude admin', 3);
+}
+function ensureEditTrigger() {
+  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'onTeamPrayerEdit'; });
+  if (!has) ScriptApp.newTrigger('onTeamPrayerEdit').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
 }
 function deleteTicked() {
   var ui = SpreadsheetApp.getUi(), ids = [];
