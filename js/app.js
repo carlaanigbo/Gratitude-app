@@ -15,7 +15,7 @@ const APP = CFG.appName || 'Gratitude';
 const LKEY = 'gratitude-prefs-v1';
 const P = Object.assign({ prayFilter:false, vol:.6, sleep:0, tab:'home' }, JSON.parse(localStorage.getItem(LKEY) || '{}'));
 const saveP = () => localStorage.setItem(LKEY, JSON.stringify(P));
-Snd.volume = P.vol; Snd.sleepMin = P.sleep; Snd.onStop = () => refreshSnd();
+Snd.volume = P.vol; Snd.sleepMin = 0; Snd.onStop = () => refreshSnd();
 
 // ---------- backend ----------
 const configured = CFG.supabaseUrl && CFG.supabaseKey && !CFG.supabaseUrl.includes('PASTE');
@@ -467,7 +467,7 @@ function remSetHTML(){
   const r = S.rem || { enabled:false, moment:'evening', slot:40 }, st = pushState();
   let dev = '';
   if (r.enabled){
-    if (st === 'granted' && S.hasSub) dev = `<button data-remtest><span style="color:var(--acc);font-weight:700">Send me a test notification</span><span class="appic">${ic('hands')}</span></button>`;
+    if (st === 'granted' && S.hasSub) dev = '';
     else if (st === 'ios') dev = `<div class="col"><span class="small">${WHY.ios}</span><button class="btn soft" data-install style="align-self:flex-start;margin-top:6px">How to add it</button></div>`;
     else if (st === 'denied' || st === 'unsupported') dev = `<div class="col"><span class="small">${WHY[st]}</span></div>`;
     else dev = `<button data-rempush><span style="color:var(--acc);font-weight:700">Turn on notifications on this phone</span><span class="appic">${ic('hands')}</span></button>`;
@@ -481,16 +481,15 @@ function refreshRemSet(){ const el = $('#remset'); if (el) el.innerHTML = remSet
 // ---------- settings ----------
 function settings(){
   const u = S.profile; vapidKey().catch(()=>{});
-  openSheet(`<div class="row" style="gap:14px;margin-bottom:6px"><div style="width:64px;flex:none">${avatarHTML(u)}</div><div><h3 style="margin:0">${esc(u.name)}</h3><span class="small">${esc(S.user.email)}</span></div></div>
+  openSheet(`<div class="row" style="gap:14px;margin-bottom:6px"><div style="width:64px;flex:none">${avatarHTML(u)}</div><div style="flex:1"><h3 style="margin:0">${esc(u.name)}</h3><span class="small">${esc(S.user.email)}</span></div>
+  ${isStandalone() ? '' : `<button class="addhome" data-install>${ic('plus')}<span>Add to home screen</span></button>`}</div>
   <div class="player" style="margin-top:12px"><button class="play" data-snd aria-label="Play or pause">${ic(Snd.on?'pause':'play')}</button><div style="flex:1"><b>${AMB[u.theme].snd}</b><input type="range" min="0" max="1" step=".05" value="${P.vol}" id="vol" aria-label="Volume" style="width:100%"></div></div>
-  <label class="toggle">Sleep timer<select id="slp" style="padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card)">${[0,15,30,60].map(m=>`<option value="${m}" ${P.sleep==m?'selected':''}>${m?m+' min':'Off'}</option>`).join('')}</select></label>
   <h4 style="margin:12px 0 0">Ambience theme</h4><div class="themes" style="margin-top:8px">${Object.entries(AMB).map(([k,t])=>`<button class="tcard ${u.theme===k?'sel':''}" data-setth="${k}" style="height:84px">${scene(k)}<span>${t.n}</span></button>`).join('')}</div>
   <h4 style="margin:16px 0 0">Daily reminder</h4><div class="set" id="remset">${remSetHTML()}</div>
   <h4 style="margin:16px 0 0">Profile</h4><div class="set"><div><label for="sn">Display name</label><input id="sn" value="${esc(u.name)}" maxlength="30" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><div><label for="sph">Phone</label><input id="sph" type="tel" value="${esc(S.phone)}" maxlength="30" placeholder="Optional" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><button data-avpick>Change picture <span class="small">Photo or avatar</span></button></div>
-  <div class="set"><button data-export>Export my journal <span class="small">All entries as a text file</span></button><button data-install>Add to home screen</button><button data-about>About and community rules</button><button data-signout>Sign out</button><button class="danger" data-deact>Deactivate profile</button></div>
+  <div class="set"><button data-export>Export my journal <span class="small">All entries as a text file</span></button><button data-about>About and community rules</button><button data-signout>Sign out</button><button class="danger" data-deact>Deactivate profile</button></div>
   <button class="btn" data-close style="width:100%">Done</button>`);
   $('#vol').oninput = e => { P.vol = +e.target.value; Snd.setVolume(P.vol); saveP(); };
-  $('#slp').onchange = e => { P.sleep = +e.target.value; Snd.sleepMin = P.sleep; saveP(); Snd.timer(); toast(P.sleep ? `Sound stops in ${P.sleep} min` : 'Sleep timer off'); };
   $('#sn').onchange = async e => { const v = e.target.value.trim(); if (v && await saveProfile({ name:v })){ render(); toast('Name updated'); } };
   $('#sph').onchange = async e => { const v = e.target.value.trim(); const { error } = await sb.from('profiles_private').upsert({ id:S.user.id, phone:v || null }); if (error) toast(friendly(error)); else { S.phone = v; toast('Phone updated'); } };
 }
@@ -503,7 +502,9 @@ let installEvt = null; window.addEventListener('beforeinstallprompt', e => { e.p
 function install(){
   if (installEvt){ installEvt.prompt(); installEvt = null; return; }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  openSheet(`<h3>Add to home screen</h3>${ios?'<p>In Safari, tap the <b>Share</b> button at the bottom of the screen, then <b>Add to Home Screen</b>.</p>':'<p>Open your browser menu (the three dots), then tap <b>Install app</b> or <b>Add to Home screen</b>.</p>'}<p class="small">The app then opens full screen, just like any other app.</p><button class="btn" data-close style="width:100%">Got it</button>`);
+  openSheet(`<h3>Add to home screen</h3>${ios
+    ? '<ol class="steps-list"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (a square with an arrow). If you can’t see it, tap <b>•••</b> first.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol>'
+    : '<ol class="steps-list"><li>Open your browser menu (the three dots).</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Tap <b>Install</b> or <b>Add</b>.</li></ol>'}<p class="small">The app then opens full screen from its own icon, just like any other app.</p><button class="btn" data-close style="width:100%">Got it</button>`);
 }
 function refreshSnd(){ document.querySelectorAll('[data-snd],[data-preview]').forEach(b => b.innerHTML = ic(Snd.on ? 'pause' : (b.classList.contains('iconbtn') ? 'note' : 'play'))); }
 function playSound(k){ if (Snd.on) Snd.stop(); else if (!Snd.start(k)) toast('Sound is not available in this browser'); refreshSnd(); }
@@ -565,12 +566,6 @@ document.addEventListener('click', async e => {
   else if (d.remm){ const r = S.rem; if (r.moment !== d.remm){ r.moment = d.remm; r.slot = MOM[d.remm].def; refreshRemSet(); await saveReminder(); } }
   else if (d.remt){ const r = S.rem, m = MOM[r.moment]; r.slot = Math.min(m.max, Math.max(m.min, r.slot + +d.remt)); refreshRemSet(); clearTimeout(remSaveT); remSaveT = setTimeout(saveReminder, 700); }
   else if (d.rempush !== undefined){ busy(t, true, 'Turning on…'); const res = await enablePush(); busy(t, false); if (res.ok && await saveSub(res.sub)){ refreshRemSet(); toast('Notifications are on for this phone'); } else if (!res.ok) toast(WHY[res.why] + (res.msg ? ` (${res.msg})` : '')); }
-  else if (d.remtest !== undefined){ busy(t, true, 'Sending…');
-    try { const { data:{ session } } = await sb.auth.getSession();
-      const r = await fetch(FN_URL(), { method:'POST', headers:{ 'Content-Type':'application/json', apikey:CFG.supabaseKey, Authorization:'Bearer ' + session.access_token }, body:'{"action":"test"}' });
-      const j = await r.json(); toast(j.sent ? 'Sent. It should arrive in a few seconds.' : (j.error || 'Could not send the test')); }
-    catch(e){ toast('Could not send the test just now'); }
-    busy(t, false); }
   else if (d.tab){ S.tab = P.tab = d.tab; saveP(); if (d.tab === 'journal'){ jView = 'today'; jDay = null; jSel = -1; } render(); scrollTo(0,0); if (d.tab !== 'journal') refreshTab(); }
   else if (d.snd !== undefined) playSound(S.profile.theme);
   else if (d.settings !== undefined) settings();

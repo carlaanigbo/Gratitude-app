@@ -179,3 +179,6 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .appic{flex:none;width:30px;height:30px;border-radius:8px;background:linear-gradient(160deg,#9b6cc6,#6a3b93);color:#fff;display:grid;place-items:center}
 .appic svg{width:20px;height:20px}
 @media (prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
+.steps-list{margin:6px 0 12px;padding-left:22px;display:grid;gap:8px}
+.addhome{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--acc);color:#fff;font-weight:700;font-size:14px;line-height:1.2;max-width:150px;text-align:left}
+.addhome svg{width:18px;height:18px;flex:none}
