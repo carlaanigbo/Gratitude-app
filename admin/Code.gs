@@ -81,6 +81,7 @@ var TABS = {
   'Prayer wall':     ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Prayed by members', 'ID', 'Team prayers (type a number)'],
   'Personal prayer': ['Done?', 'Received', 'Name', 'WhatsApp', 'Best time', 'Request', 'ID'],
   'Verses':          ['month', 'day', 'theme', 'reference', 'text', 'reflection'],
+  'Verse hearts':    ['Date', 'Verse', 'Hearts by members', 'Team hearts (type a number)'],
   'Announcements':   ['Show?', 'Icon', 'Title', 'Short text', 'Full text (Read more)', 'How often', 'Start date', 'End date', 'ID'],
   'Members':         ['Name', 'Email', 'Joined', 'Last signed in', 'Status'],
   'Settings':        ['Setting', 'Value', 'Notes'],
@@ -122,11 +123,23 @@ function refreshPosts() {
     sh.getRange('E:E').setWrap(true);
     if (prayer) sh.getRange(1, 8, Math.max(rows.length + 1, 2), 1).setBackground('#efe6f7');
   });
+  try { refreshVerseHearts(); } catch (e) { console.log('verse hearts: ' + e.message); }
 }
 // Sends a Team prayers number to the app as soon as it is typed (no refresh needed).
 function onTeamPrayerEdit(e) {
   if (!e || !e.range) return;
-  var sh = e.range.getSheet(); if (sh.getName() !== 'Prayer wall' || e.range.getColumn() > 8 || e.range.getLastColumn() < 8 || e.range.getRow() < 2) return;
+  var sh = e.range.getSheet();
+  if (sh.getName() === 'Verse hearts' && e.range.getColumn() <= 4 && e.range.getLastColumn() >= 4 && e.range.getLastRow() >= 2) {
+    var f = Math.max(2, e.range.getRow());
+    sh.getRange(f, 1, e.range.getLastRow() - f + 1, 4).getValues().forEach(function (r) {
+      if (!r[0] || r[3] === '') return;
+      var v = Math.max(0, Math.min(100000, Math.floor(Number(r[3]) || 0)));
+      try { api('post', 'verse_hearts_extra?on_conflict=day', { day: String(r[0]), extra: v }, { Prefer: 'resolution=merge-duplicates' }); } catch (err) { console.log('team hearts: ' + err.message); }
+    });
+    SpreadsheetApp.getActive().toast('Team hearts sent to the app', 'Gratitude admin', 3);
+    return;
+  }
+  if (sh.getName() !== 'Prayer wall' || e.range.getColumn() > 8 || e.range.getLastColumn() < 8 || e.range.getRow() < 2) return;
   var first = Math.max(2, e.range.getRow()), n = e.range.getLastRow() - first + 1; if (n < 1) return;
   sh.getRange(first, 7, n, 2).getValues().forEach(function (r) {
     if (!r[0] || r[1] === '') return;
@@ -138,6 +151,23 @@ function onTeamPrayerEdit(e) {
 function ensureEditTrigger() {
   var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'onTeamPrayerEdit'; });
   if (!has) ScriptApp.newTrigger('onTeamPrayerEdit').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
+}
+// Hearts for the verse of the day: the last 60 days, newest first. Team hearts typed here go to the app.
+function refreshVerseHearts() {
+  var sh = sheet('Verse hearts'), width = TABS['Verse hearts'].length;
+  sh.getRange(1, 1, 1, width).setValues([TABS['Verse hearts']]).setFontWeight('bold');
+  var rows = api('post', 'rpc/admin_verse_hearts', {}), byDay = {};
+  rows.forEach(function (r) { byDay[r.day] = r; });
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function (r) {
+    var day = String(r[0]), x = byDay[day]; if (!x || r[3] === '') return;
+    var n = Math.max(0, Math.min(100000, Math.floor(Number(r[3]) || 0)));
+    if (n !== x.extra) { api('post', 'verse_hearts_extra?on_conflict=day', { day: day, extra: n }, { Prefer: 'resolution=merge-duplicates' }); x.extra = n; }
+  });
+  var refs = {}; api('get', 'verses?select=month,day,reference').forEach(function (v) { refs[v.month + '-' + v.day] = v.reference; });
+  clearBody(sh);
+  var out = rows.map(function (r) { var p = r.day.split('-'); return [r.day, refs[Number(p[1]) + '-' + Number(p[2])] || '', r.members, r.extra]; });
+  if (out.length) { sh.getRange(2, 1, out.length, 1).setNumberFormat('@'); sh.getRange(2, 1, out.length, 4).setValues(out); }
+  sh.getRange(1, 4, Math.max(out.length + 1, 2), 1).setBackground('#efe6f7');
 }
 function deleteTicked() {
   var ui = SpreadsheetApp.getUi(), ids = [];

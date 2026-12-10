@@ -296,6 +296,21 @@ function postHTML(p, kind){
     ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${p.reactions} prayed</button></div>` : '';
   return `<article class="post"><div class="who">${avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}</div><p>${esc(p.text)}</p>${acts}</article>`;
 }
+// ---------- hearts for the verse of the day (one per member, can't be taken back) ----------
+let vh = { day:null, hearts:0, mine:false, loaded:false };
+function heartBtn(){ return `<button class="btn soft vheart ${vh.mine?'on':''}" data-vheart aria-pressed="${vh.mine}" aria-label="Love this verse">${ic('heart', vh.mine)}<span>${vh.loaded ? vh.hearts : ''}</span></button>`; }
+async function loadHearts(){
+  const day = dkey(new Date()); if (vh.day !== day) vh = { day, hearts:0, mine:false, loaded:false };
+  const { data, error } = await sb.rpc('verse_hearts_for', { p_day:day }); if (error || !data || !data[0]) return;
+  vh.hearts = data[0].hearts; vh.mine = data[0].mine; vh.loaded = true;
+  const b = document.querySelector('[data-vheart]'); if (b) b.outerHTML = heartBtn();
+}
+async function heartVerse(){
+  if (vh.mine){ toast('You love this verse. Thank you'); return; }
+  vh.mine = true; vh.hearts += 1; const b = document.querySelector('[data-vheart]'); if (b) b.outerHTML = heartBtn();
+  const { error } = await sb.rpc('heart_verse', { p_day:vh.day || dkey(new Date()) });
+  if (error){ vh.mine = false; vh.hearts -= 1; const b2 = document.querySelector('[data-vheart]'); if (b2) b2.outerHTML = heartBtn(); toast(friendly(error)); }
+}
 async function renderHome(){
   const t = today(), v = S.verse, nextM = MONTHS[(t.d.getMonth()+1)%12];
   const qcls = v && v.text.length > 260 ? 'xlong' : v && v.text.length > 150 ? 'long' : '';
@@ -304,11 +319,12 @@ async function renderHome(){
   <section class="verse">
   <div class="ref">Verse for ${t.d.getDate()} ${t.month}${v?' · '+esc(v.reference):''}</div>
   ${v?`<q class="serif ${qcls}">${esc(v.text)}</q><div class="note">${esc(v.reflection)}</div>`:'<q class="serif">Loading today’s verse…</q>'}
-  <div class="duo"><button class="btn soft" data-share>${ic('share')} Share</button><button class="btn soft" data-journal>${ic('book')} Today’s journal</button></div></section>
+  <div class="vacts"><button class="btn soft" data-share>${ic('share')} Share</button><button class="btn soft" data-journal>${ic('book')} Today’s journal</button>${heartBtn()}</div></section>
   <div class="sec"><h2>Gratitude wall</h2><span>Clears on 1 ${nextM}</span></div>
   <div id="feed">${feed===null?'<p class="empty">Loading…</p>':feed.length?feed.map(p=>postHTML(p,'gratitude')).join(''):'<p class="empty">Be the first to give thanks this month. Tap “Give thanks” below.</p>'}</div>
   <p class="small" style="text-align:center;margin-top:18px">Scripture: World English Bible (public domain)</p>`;
   if (!v) loadVerse().then(() => { if (S.tab==='home' && S.verse) renderHome(); });
+  loadHearts();
   if (feed === null) loadFeed('gratitude').then(() => { if (S.tab==='home' && S.feeds.gratitude) renderHome(); });
 }
 async function renderPrayer(){
@@ -479,7 +495,7 @@ const PHONE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 function settings(){
   const u = S.profile; vapidKey().catch(()=>{});
   openSheet(`<div class="row" style="gap:14px;margin-bottom:6px"><div style="width:64px;flex:none">${avatarHTML(u)}</div><div style="flex:1"><h3 style="margin:0">${esc(u.name)}</h3><span class="small" style="overflow-wrap:anywhere">${esc(S.user.email)}</span></div></div>
-  <div class="duo"><div class="player"><button class="play" data-snd aria-label="Play or pause">${ic(Snd.on?'pause':'play')}</button><div style="flex:1"><b>${AMB[u.theme].snd}</b><input type="range" min="0" max="1" step=".05" value="${P.vol}" id="vol" aria-label="Volume" style="width:100%"></div></div>
+  <div class="sndrow"><div class="player"><button class="play" data-snd aria-label="Play or pause">${ic(Snd.on?'pause':'play')}</button><div style="flex:1"><b>${AMB[u.theme].snd}</b><input type="range" min="0" max="1" step=".05" value="${P.vol}" id="vol" aria-label="Volume" style="width:100%"></div></div>
   ${isStandalone() ? '' : `<button class="addhome" data-install>${PHONE_IC}<span>Add to<br>home screen</span></button>`}</div>
   <h4 style="margin:12px 0 0">Ambience theme</h4><div class="themes" style="margin-top:8px">${Object.entries(AMB).map(([k,t])=>`<button class="tcard ${u.theme===k?'sel':''}" data-setth="${k}" style="height:84px">${scene(k)}<span>${t.n}</span></button>`).join('')}</div>
   <h4 style="margin:16px 0 0">Daily reminder</h4><div class="set" id="remset">${remSetHTML()}</div>
@@ -569,6 +585,7 @@ document.addEventListener('click', async e => {
   else if (d.close !== undefined) closeSheet();
   else if (d.compose) compose(d.compose);
   else if (d.react) react(d.react, d.kind, t);
+  else if (d.vheart !== undefined) heartVerse();
   else if (d.personal !== undefined) personal();
   else if (d.share !== undefined) share();
   else if (d.shareimg !== undefined){ busy(t, true, 'Making your picture…'); await shareImage(); busy(t, false); }
