@@ -405,6 +405,7 @@ function compose(kind){
 }
 async function react(id, kind, btn){
   const p = (S.feeds[kind]||[]).find(x => x.id == id); if (!p) return;
+  if (p.reacted){ toast('You have prayed for this. Thank you'); return; } // a prayer can't be taken back
   p.reacted = !p.reacted; p.reactions += p.reacted ? 1 : -1; kind==='prayer' ? renderPrayer() : renderHome();
   if (p.reacted && kind==='prayer') toast('Thank you for praying');
   const { error } = p.reacted ? await sb.from('reactions').insert({ post_id:p.id, user_id:S.user.id })

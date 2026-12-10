@@ -24,8 +24,3 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.get_feed(text) from public, anon;
 grant execute on function public.get_feed(text) to authenticated;
-
--- Lets members take back their own "prayed" (the delete needs to see their own reaction rows).
-drop policy if exists "see own reactions" on public.reactions;
-create policy "see own reactions" on public.reactions for select to authenticated using (user_id = auth.uid());
-grant select (post_id, user_id) on public.reactions to authenticated;

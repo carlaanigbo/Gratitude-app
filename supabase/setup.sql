@@ -169,11 +169,6 @@ revoke update on public.profiles from authenticated;
 grant update (name, photo, fig, theme, onboarded, deactivated) on public.profiles to authenticated;
 grant usage on all sequences in schema public to authenticated;
 
--- Lets members take back their own "prayed" (the delete needs to see their own reaction rows).
-drop policy if exists "see own reactions" on public.reactions;
-create policy "see own reactions" on public.reactions for select to authenticated using (user_id = auth.uid());
-grant select (post_id, user_id) on public.reactions to authenticated;
-
 -- ---------- The feeds ----------
 create or replace function public.get_feed(p_kind text)
 returns table (id bigint, text text, created_at timestamptz, anon boolean, author uuid,
