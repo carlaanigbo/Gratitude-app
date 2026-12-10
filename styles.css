@@ -180,5 +180,9 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .appic svg{width:20px;height:20px}
 @media (prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
 .steps-list{margin:6px 0 12px;padding-left:22px;display:grid;gap:8px}
-.addhome{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--acc);color:#fff;font-weight:700;font-size:14px;line-height:1.2;max-width:150px;text-align:left}
-.addhome svg{width:18px;height:18px;flex:none}
+.duo{display:flex;gap:10px;margin-top:12px;align-items:stretch}
+.duo .player{flex:1;padding:10px 12px}
+.duo .player .play{width:42px;height:42px}
+.duo .player b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.addhome{flex:none;width:96px;border-radius:18px;background:var(--acc);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;font-size:12px;line-height:1.2;text-align:center;padding:8px}
+.addhome svg{width:24px;height:24px}

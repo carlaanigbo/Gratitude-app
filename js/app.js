@@ -478,12 +478,13 @@ function remSetHTML(){
 }
 function refreshRemSet(){ const el = $('#remset'); if (el) el.innerHTML = remSetHTML(); }
 
+const PHONE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 8v6M9 11h6"/></svg>';
 // ---------- settings ----------
 function settings(){
   const u = S.profile; vapidKey().catch(()=>{});
-  openSheet(`<div class="row" style="gap:14px;margin-bottom:6px"><div style="width:64px;flex:none">${avatarHTML(u)}</div><div style="flex:1"><h3 style="margin:0">${esc(u.name)}</h3><span class="small">${esc(S.user.email)}</span></div>
-  ${isStandalone() ? '' : `<button class="addhome" data-install>${ic('plus')}<span>Add to home screen</span></button>`}</div>
-  <div class="player" style="margin-top:12px"><button class="play" data-snd aria-label="Play or pause">${ic(Snd.on?'pause':'play')}</button><div style="flex:1"><b>${AMB[u.theme].snd}</b><input type="range" min="0" max="1" step=".05" value="${P.vol}" id="vol" aria-label="Volume" style="width:100%"></div></div>
+  openSheet(`<div class="row" style="gap:14px;margin-bottom:6px"><div style="width:64px;flex:none">${avatarHTML(u)}</div><div style="flex:1"><h3 style="margin:0">${esc(u.name)}</h3><span class="small" style="overflow-wrap:anywhere">${esc(S.user.email)}</span></div></div>
+  <div class="duo"><div class="player"><button class="play" data-snd aria-label="Play or pause">${ic(Snd.on?'pause':'play')}</button><div style="flex:1"><b>${AMB[u.theme].snd}</b><input type="range" min="0" max="1" step=".05" value="${P.vol}" id="vol" aria-label="Volume" style="width:100%"></div></div>
+  ${isStandalone() ? '' : `<button class="addhome" data-install>${PHONE_IC}<span>Add to<br>home screen</span></button>`}</div>
   <h4 style="margin:12px 0 0">Ambience theme</h4><div class="themes" style="margin-top:8px">${Object.entries(AMB).map(([k,t])=>`<button class="tcard ${u.theme===k?'sel':''}" data-setth="${k}" style="height:84px">${scene(k)}<span>${t.n}</span></button>`).join('')}</div>
   <h4 style="margin:16px 0 0">Daily reminder</h4><div class="set" id="remset">${remSetHTML()}</div>
   <h4 style="margin:16px 0 0">Profile</h4><div class="set"><div><label for="sn">Display name</label><input id="sn" value="${esc(u.name)}" maxlength="30" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><div><label for="sph">Phone</label><input id="sph" type="tel" value="${esc(S.phone)}" maxlength="30" placeholder="Optional" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><button data-avpick>Change picture <span class="small">Photo or avatar</span></button></div>
