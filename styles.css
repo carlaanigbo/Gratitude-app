@@ -186,3 +186,4 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .duo .player b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .addhome{flex:none;width:96px;border-radius:18px;background:var(--acc);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;font-size:12px;line-height:1.2;text-align:center;padding:8px}
 .addhome svg{width:24px;height:24px}
+.addhome.done{background:color-mix(in srgb,var(--acc) 14%,var(--card));color:var(--acc);border:1px solid color-mix(in srgb,var(--acc) 30%,var(--line))}
