@@ -4,5 +4,6 @@
 window.APP_CONFIG = {
   appName: 'Gratitude app',
   supabaseUrl: 'https://frfpvtgdhivofocgxpib.supabase.co',
+  reminderFunction: 'bright-endpoint', // name of the reminders Edge Function in Supabase
   supabaseKey: 'sb_publishable_LWl2qT2U5SNFqP_DwnAqKg_3tD2q-7j'
 };

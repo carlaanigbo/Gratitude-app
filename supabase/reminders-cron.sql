@@ -5,7 +5,7 @@ begin
   perform cron.unschedule(jobid) from cron.job where jobname = 'gratitude-reminders';
   perform cron.schedule('gratitude-reminders', '*/15 * * * *', $job$
     select net.http_post(
-      url := 'https://frfpvtgdhivofocgxpib.supabase.co/functions/v1/reminders',
+      url := 'https://frfpvtgdhivofocgxpib.supabase.co/functions/v1/bright-endpoint',
       body := '{"action":"send"}'::jsonb,
       headers := '{"Content-Type":"application/json"}'::jsonb)
   $job$);

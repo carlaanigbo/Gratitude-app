@@ -58,7 +58,7 @@ const slotTime = sl => `${pad(Math.floor(sl/2))}:${sl%2?'30':'00'}`;
 const timeSlot = t => { const [h,m] = String(t||'20:00').split(':').map(Number); return h*2 + (m>=30?1:0); };
 const fmtSlot = sl => { const h = Math.floor(sl/2); return `${h%12||12}:${sl%2?'30':'00'} ${h<12?'AM':'PM'}`; };
 const myTZ = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Mexico_City'; } catch(e){ return 'America/Mexico_City'; } };
-const FN_URL = () => CFG.supabaseUrl + '/functions/v1/reminders';
+const FN_URL = () => CFG.supabaseUrl + '/functions/v1/' + (CFG.reminderFunction || 'reminders');
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
