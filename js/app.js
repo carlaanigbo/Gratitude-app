@@ -273,7 +273,7 @@ async function pageView(k){
   jDay = k; const e = await loadDay(k); if (!e || S.tab !== 'journal' || jDay !== k || !$('#jb')) return;
   const d = parseKey(k), isT = k === dkey(new Date());
   $('#jb').innerHTML = `<div class="jhead"><h2>${fmtD(d)}</h2>${isT?'':`<button class="btn soft" data-jtoday>${ic('back')} Today</button>`}</div><div class="page" id="pg">
-  <textarea id="jt" aria-label="Journal entry" placeholder="Write freely. What are you thankful for today?">${esc(e.text)}</textarea>
+  <textarea id="jt" aria-label="Journal entry" placeholder="Write freely what is in your heart today…">${esc(e.text)}</textarea>
   ${e.stickers.map((s,i)=>`<div class="stk ${s.w?'word':''} ${jSel===i?'sel':''}" data-si="${i}" style="left:${s.x}%;top:${s.y}px">${s.w?esc(s.w):stkSVG(s.k)}</div>`).join('')}</div>
   <div class="duo"><button class="btn soft" data-jshare>${ic('share')} Share via…</button><button class="btn soft" data-export>${ic('book')} Export journal</button></div>
   <div class="row" style="justify-content:space-between;margin-top:10px"><span class="small" id="saved">${e.dirty?'Not saved yet. Check your connection.':'Saved to your account'}</span>${jSel>-1?'<button class="btn soft" data-unstk>Remove sticker</button>':'<span class="small">Tap a sticker to add it, drag to move</span>'}</div>
