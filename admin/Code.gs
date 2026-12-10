@@ -77,7 +77,7 @@ function api(method, path, body, extraHeaders) {
 // ---------- tabs ----------
 var TABS = {
   'Gratitude':       ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Hearts', 'ID'],
-  'Prayer wall':     ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Prayed', 'ID'],
+  'Prayer wall':     ['Delete?', 'Posted', 'Name', 'Shown as', 'Text', 'Prayed by members', 'ID', 'Team prayers (type a number)'],
   'Personal prayer': ['Done?', 'Received', 'Name', 'WhatsApp', 'Best time', 'Request', 'ID'],
   'Verses':          ['month', 'day', 'theme', 'reference', 'text', 'reflection'],
   'Announcements':   ['Show?', 'Icon', 'Title', 'Short text', 'Full text (Read more)', 'How often', 'Start date', 'End date', 'ID'],
@@ -96,16 +96,29 @@ function fmt(iso) { return Utilities.formatDate(new Date(iso), tz(), 'd MMM yyyy
 
 // ---------- moderation ----------
 function refreshPosts() {
-  var posts = api('get', 'posts?select=id,kind,anon,text,created_at,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
+  var posts = api('get', 'posts?select=id,kind,anon,text,created_at,extra_prayers,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
+  var byId = {}; posts.forEach(function (p) { byId[p.id] = p; });
   [['Gratitude', 'gratitude'], ['Prayer wall', 'prayer']].forEach(function (pair) {
-    var sh = sheet(pair[0]), ticked = {};
-    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) { if (r[0] === true) ticked[r[6]] = true; });
+    var sh = sheet(pair[0]), ticked = {}, prayer = pair[1] === 'prayer', width = TABS[pair[0]].length;
+    sh.getRange(1, 1, 1, width).setValues([TABS[pair[0]]]).setFontWeight('bold');
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues().forEach(function (r) {
+      if (r[0] === true) ticked[r[6]] = true;
+      // Team prayers typed in the Sheet are sent to the app.
+      var p = byId[r[6]];
+      if (prayer && p && r[7] !== '') {
+        var n = Math.max(0, Math.min(100000, Math.floor(Number(r[7]) || 0)));
+        if (n !== (p.extra_prayers || 0)) { api('patch', 'posts?id=eq.' + p.id, { extra_prayers: n }); p.extra_prayers = n; }
+      }
+    });
     clearBody(sh);
     var rows = posts.filter(function (p) { return p.kind === pair[1]; }).map(function (p) {
-      return [ticked[p.id] === true, fmt(p.created_at), (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
+      var row = [ticked[p.id] === true, fmt(p.created_at), (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
+      if (prayer) row.push(p.extra_prayers || 0);
+      return row;
     });
     if (rows.length) { sh.getRange(2, 1, rows.length, rows[0].length).setValues(rows); sh.getRange(2, 1, rows.length, 1).insertCheckboxes(); }
     sh.getRange('E:E').setWrap(true);
+    if (prayer) sh.getRange(1, 8, Math.max(rows.length + 1, 2), 1).setBackground('#efe6f7');
   });
 }
 function deleteTicked() {

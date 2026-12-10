@@ -57,6 +57,8 @@ create table if not exists public.posts (
   text text not null check (char_length(trim(text)) between 1 and 280),
   created_at timestamptz not null default now()
 );
+-- Extra prayers added by the team from the admin Sheet (Prayer wall tab, "Team prayers" column).
+alter table public.posts add column if not exists extra_prayers int not null default 0 check (extra_prayers between 0 and 100000);
 create index if not exists posts_kind_created on public.posts (kind, created_at desc);
 
 create table if not exists public.reactions (
@@ -167,6 +169,11 @@ revoke update on public.profiles from authenticated;
 grant update (name, photo, fig, theme, onboarded, deactivated) on public.profiles to authenticated;
 grant usage on all sequences in schema public to authenticated;
 
+-- Lets members take back their own "prayed" (the delete needs to see their own reaction rows).
+drop policy if exists "see own reactions" on public.reactions;
+create policy "see own reactions" on public.reactions for select to authenticated using (user_id = auth.uid());
+grant select (post_id, user_id) on public.reactions to authenticated;
+
 -- ---------- The feeds ----------
 create or replace function public.get_feed(p_kind text)
 returns table (id bigint, text text, created_at timestamptz, anon boolean, author uuid,
@@ -174,7 +181,7 @@ returns table (id bigint, text text, created_at timestamptz, anon boolean, autho
 language sql stable security definer set search_path = public as $$
   select p.id, p.text, p.created_at, p.anon,
          case when p.anon then null else p.user_id end,
-         (select count(*) from public.reactions r where r.post_id = p.id)::int,
+         (select count(*) from public.reactions r where r.post_id = p.id)::int + p.extra_prayers,
          exists (select 1 from public.reactions r where r.post_id = p.id and r.user_id = auth.uid()),
          p.user_id = auth.uid()
   from public.posts p
