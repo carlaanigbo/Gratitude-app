@@ -75,17 +75,19 @@ function pushState(){
   if (!pushOK()) return isIOS() && !isStandalone() ? 'ios' : 'unsupported';
   return Notification.permission; // 'granted', 'denied' or 'default'
 }
-// Must start from a tap: asks the phone for permission, then registers this phone for reminders.
+let swReg = null, remBusy = false;
+if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => swReg = r).catch(()=>{});
+// Must start from a tap. Nothing slow happens before subscribe(), so iPhone still treats it as the tap
+// and shows its own "Allow notifications" question.
 async function enablePush(){
-  const st = pushState(); if (st === 'ios' || st === 'unsupported') return { ok:false, why:st };
-  const perm = st === 'granted' ? 'granted' : await Notification.requestPermission();
-  if (perm !== 'granted') return { ok:false, why:'denied' };
+  const st = pushState(); if (st === 'ios' || st === 'unsupported' || st === 'denied') return { ok:false, why:st };
   try {
-    const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub){ const k = await vapidKey(); if (!k) return { ok:false, why:'server' }; sub = await Promise.race([reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:keyBytes(k) }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 20000))]); }
+    const reg = swReg || await navigator.serviceWorker.ready;
+    const k = vapidCache || await vapidKey(); if (!k) return { ok:false, why:'server', msg:'no key' };
+    let sub = st === 'granted' ? await reg.pushManager.getSubscription() : null;
+    if (!sub) sub = await Promise.race([reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:keyBytes(k) }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 90000))]);
     return { ok:true, sub:sub.toJSON() };
-  } catch(e){ console.error(e); return { ok:false, why:'server' }; }
+  } catch(e){ console.error(e); return { ok:false, why: ('Notification' in window && Notification.permission === 'denied') ? 'denied' : 'server', msg:String(e && e.message || e) }; }
 }
 async function saveSub(j){ if (!j || !j.endpoint) return false; const { error } = await sb.rpc('save_push_sub', { p_endpoint:j.endpoint, p_p256dh:j.keys.p256dh, p_auth:j.keys.auth }); if (error){ console.error(error); return false; } S.hasSub = true; return true; }
 async function deviceSub(){ if (pushState() !== 'granted') return null; try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); return s ? s.toJSON() : null; } catch(e){ return null; } }
@@ -94,6 +96,7 @@ async function loadReminder(){
   S.rem = data ? { enabled:data.enabled, moment:data.moment, slot:timeSlot(data.at) } : { enabled:false, moment:'evening', slot:40, none:true };
   if (data && data.tz !== myTZ()) sb.from('reminders').update({ tz:myTZ() }).eq('user_id', S.user.id).then(()=>{});
   // Keep this phone registered (for example after the app was added to the Home Screen).
+  vapidKey().catch(()=>{});
   const sub = await deviceSub(); S.hasSub = false; if (sub && S.rem.enabled) await saveSub(sub);
 }
 async function saveReminder(){
@@ -477,7 +480,7 @@ function refreshRemSet(){ const el = $('#remset'); if (el) el.innerHTML = remSet
 
 // ---------- settings ----------
 function settings(){
-  const u = S.profile;
+  const u = S.profile; vapidKey().catch(()=>{});
   openSheet(`<div class="row" style="gap:14px;margin-bottom:6px"><div style="width:64px;flex:none">${avatarHTML(u)}</div><div><h3 style="margin:0">${esc(u.name)}</h3><span class="small">${esc(S.user.email)}</span></div></div>
   <div class="player" style="margin-top:12px"><button class="play" data-snd aria-label="Play or pause">${ic(Snd.on?'pause':'play')}</button><div style="flex:1"><b>${AMB[u.theme].snd}</b><input type="range" min="0" max="1" step=".05" value="${P.vol}" id="vol" aria-label="Volume" style="width:100%"></div></div>
   <label class="toggle">Sleep timer<select id="slp" style="padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card)">${[0,15,30,60].map(m=>`<option value="${m}" ${P.sleep==m?'selected':''}>${m?m+' min':'Off'}</option>`).join('')}</select></label>
@@ -551,13 +554,17 @@ document.addEventListener('click', async e => {
   else if (d.obm){ ob.rem.on = true; if (ob.rem.moment !== d.obm){ ob.rem.moment = d.obm; ob.rem.slot = MOM[d.obm].def; } renderOb(); }
   else if (d.obt){ const m = MOM[ob.rem.moment]; ob.rem.slot = Math.min(m.max, Math.max(m.min, ob.rem.slot + +d.obt)); renderOb(); }
   else if (d.obnot !== undefined){ ob.rem.on = false; ob.step = 5; renderOb(); toast('No problem. You can set it later in Settings.'); }
-  else if (d.remsw !== undefined){ const r = S.rem; r.enabled = !r.enabled;
-    if (r.enabled && pushState() === 'default'){ const res = await enablePush(); if (res.ok) await saveSub(res.sub); else if (res.why === 'denied') toast(WHY.denied); }
-    else if (r.enabled && pushState() === 'granted' && !S.hasSub){ const res = await enablePush(); if (res.ok) await saveSub(res.sub); }
-    if (await saveReminder()){ refreshRemSet(); toast(r.enabled ? `Reminder on: ${fmtSlot(r.slot)}` : 'Reminders switched off'); } }
+  else if (d.remsw !== undefined){ if (remBusy) return; remBusy = true; const r = S.rem; r.enabled = !r.enabled; refreshRemSet();
+    let note = '';
+    if (r.enabled && (pushState() === 'default' || (pushState() === 'granted' && !S.hasSub))){
+      const res = await enablePush();
+      if (res.ok) await saveSub(res.sub); else note = WHY[res.why] + (res.msg ? ` (${res.msg})` : '');
+    }
+    if (await saveReminder()){ refreshRemSet(); toast(note || (r.enabled ? `Reminder on: ${fmtSlot(r.slot)}` : 'Reminders switched off')); }
+    remBusy = false; }
   else if (d.remm){ const r = S.rem; if (r.moment !== d.remm){ r.moment = d.remm; r.slot = MOM[d.remm].def; refreshRemSet(); await saveReminder(); } }
   else if (d.remt){ const r = S.rem, m = MOM[r.moment]; r.slot = Math.min(m.max, Math.max(m.min, r.slot + +d.remt)); refreshRemSet(); clearTimeout(remSaveT); remSaveT = setTimeout(saveReminder, 700); }
-  else if (d.rempush !== undefined){ busy(t, true, 'Turning on…'); const res = await enablePush(); busy(t, false); if (res.ok && await saveSub(res.sub)){ refreshRemSet(); toast('Notifications are on for this phone'); } else if (!res.ok) toast(WHY[res.why]); }
+  else if (d.rempush !== undefined){ busy(t, true, 'Turning on…'); const res = await enablePush(); busy(t, false); if (res.ok && await saveSub(res.sub)){ refreshRemSet(); toast('Notifications are on for this phone'); } else if (!res.ok) toast(WHY[res.why] + (res.msg ? ` (${res.msg})` : '')); }
   else if (d.remtest !== undefined){ busy(t, true, 'Sending…');
     try { const { data:{ session } } = await sb.auth.getSession();
       const r = await fetch(FN_URL(), { method:'POST', headers:{ 'Content-Type':'application/json', apikey:CFG.supabaseKey, Authorization:'Bearer ' + session.access_token }, body:'{"action":"test"}' });
