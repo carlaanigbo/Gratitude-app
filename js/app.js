@@ -186,7 +186,7 @@ function renderOb(){
   const deact = S.profile && S.profile.deactivated;
   if (ob.step === 0){
     a.innerHTML = `<section class="welcome">${scene('shore')}<div class="wlang">${langPicker('rseg glass')}</div>${LOGO}<h1>${tr('A place for gratitude, Scripture and prayer')}</h1><p>${tr('Read today’s verse, give thanks with others and keep a private journal with God.')}</p>
-    ${deact ? `<div class="row"><button class="btn" data-reactivate style="background:var(--purple);padding:14px 34px">${tr('Reactivate my profile')}</button></div><button class="linkbtn" data-signout style="color:#fffbe9;align-self:flex-start">${tr('Sign out')}</button>`
+    ${deact ? `<div class="row"><button class="btn" data-reactivate style="background:var(--purple);padding:14px 34px">${tr('Reactivate my profile')}</button></div><div class="row" style="gap:18px"><button class="linkbtn" data-signout style="color:#fffbe9">${tr('Sign out')}</button><button class="linkbtn" data-delacct style="color:#fffbe9">${tr('Delete account')}</button></div>`
             : `<div class="row"><button class="btn" data-go="1" style="background:var(--purple);padding:14px 34px">${tr('Get started')}</button></div><button class="linkbtn" data-signin style="color:#fffbe9;align-self:flex-start">${tr('I already have an account')}</button>`}</section>`;
     return;
   }
@@ -242,6 +242,7 @@ function renderOb(){
     a.innerHTML = `<section class="ob">${st}<h2>${tr('Our community')}</h2><p>${tr('A few things to know about how sharing works here.')}</p>
     <div class="rules"><div class="rule"><span class="ri">${ic('heart')}</span><div><b>${tr('Gratitude for the month')}</b><p>${tr('The gratitude feed starts fresh on the 1st of each month.')}</p></div></div><div class="rule"><span class="ri">${ic('hands')}</span><div><b>${tr('Prayers for 90 days')}</b><p>${tr('Prayer requests stay on the wall for 90 days, then disappear.')}</p></div></div><div class="rule"><span class="ri">${ic('lock')}</span><div><b>${tr('Your journal is yours')}</b><p>${tr('Only you can ever see your Journal.')}</p></div></div></div>
     <label class="check"><input type="checkbox" id="ok" ${ob.ok?'checked':''}>${tr('I accept the community rules, terms and privacy policy.')}</label>
+    <p class="small" style="margin:0 0 0 34px"><a href="${legal('terms')}" target="_blank" rel="noopener">${tr('Community guidelines and terms')}</a> · <a href="${legal('privacy')}" target="_blank" rel="noopener">${tr('Privacy policy')}</a></p>
     ${ob.err?`<p class="err" role="alert">${esc(ob.err)}</p>${ob.signedIn?`<button class="linkbtn" data-signout style="align-self:flex-start">${tr('Sign out and start again')}</button>`:''}`:''}
     <div style="flex:1"></div><div class="row"><button class="btn ghost" data-go="4">${tr('Back')}</button><button class="btn" id="fin" style="flex:1" ${ob.ok?'':'disabled'}>${tr('Enter the app')}</button></div></section>`;
     $('#ok').onchange = e => { ob.ok = e.target.checked; $('#fin').disabled = !ob.ok; };
@@ -324,8 +325,63 @@ function postHTML(p, kind){
   const left = kind==='prayer' ? `<span class="left">${(d=>d>1?tr('{n} days left', { n:d }):tr('1 day left'))(Math.ceil((p.ts+PRAY_MS-now())/(24*H)))}</span>` : '';
   const acts = kind==='prayer'
     ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${tr('{n} prayed', { n:p.reactions })}</button></div>` : '';
-  return `<article class="post"><div class="who">${avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}</div><p>${esc(p.text)}</p>${acts}</article>`;
+  const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}" aria-label="${tr('More options')}">${DOTS}</button>`;
+  return `<article class="post"><div class="who">${avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${esc(p.text)}</p>${acts}</article>`;
 }
+// ---------- report a post, hide a member (Google Play asks for both) ----------
+const DOTS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
+const HIDE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>';
+const REASONS = [['unkind','Unkind or offensive'],['spam','Spam or advertising'],['offtopic','Not about gratitude or prayer'],['danger','Someone may be in danger'],['other','Something else']];
+const legal = page => `${page}.html?lang=${getLang()}`;
+function postMenu(id, kind){
+  openSheet(`<h3>${tr(kind === 'prayer' ? 'This prayer' : 'This post')}</h3><div class="set"><button data-report="${id}" data-kind="${kind}"><span class="row" style="gap:10px">${FLAG}${tr('Report this post')}</span></button><button data-hide="${id}" data-kind="${kind}"><span class="row" style="gap:10px">${HIDE}${tr('Hide posts from this member')}</span></button></div><button class="btn ghost" data-close style="width:100%">${tr('Cancel')}</button>`);
+}
+function reportSheet(id, kind){
+  openSheet(`<h3>${tr('Report this post')}</h3><p class="small">${tr('Why are you reporting it? Our team will look at it. The member is not told who reported it.')}</p>
+  <div class="reasons" role="radiogroup">${REASONS.map(([k,l])=>`<label class="check"><input type="radio" name="rr" value="${k}">${tr(l)}</label>`).join('')}</div>
+  <label class="field" style="margin-top:10px"><span>${tr('Anything else we should know?')} <span class="small" style="font-weight:400">${tr('(optional)')}</span></span><textarea id="rn" maxlength="200" rows="2" style="min-height:70px"></textarea></label>
+  <p class="small">${tr('If someone is in immediate danger, please call your local emergency number.')}</p>
+  <div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" id="rsend" style="flex:1" disabled>${tr('Send report')}</button></div>`);
+  document.querySelectorAll('[name=rr]').forEach(r => r.onchange = () => $('#rsend').disabled = false);
+  $('#rsend').onclick = async () => { const b = $('#rsend'), reason = document.querySelector('[name=rr]:checked')?.value; if (!reason) return; busy(b, true);
+    const { error } = await sb.rpc('report_post', { p_post:+id, p_reason:reason, p_note:$('#rn').value.trim() }); busy(b, false);
+    if (error){ toast(friendly(error)); return; }
+    dropPosts(kind, p => p.id === +id); closeSheet(); toast('Thank you. Our team will look at it. The post is now hidden for you.'); };
+}
+function hideSheet(id, kind){
+  openSheet(`<h3>${tr('Hide posts from this member?')}</h3><p>${tr('You won’t see their gratitude or prayers any more, including anonymous ones. They won’t be told. You can undo this in Settings.')}</p><div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" data-dohide="${id}" data-kind="${kind}" style="flex:1">${tr('Hide their posts')}</button></div>`);
+}
+async function doHide(id, kind, btn){
+  busy(btn, true); const { error } = await sb.rpc('block_author', { p_post:+id }); busy(btn, false);
+  if (error){ toast(friendly(error)); return; }
+  closeSheet(); S.feeds = { gratitude:null, prayer:null }; await refreshTab(); toast('Done. You won’t see their posts any more.');
+}
+function dropPosts(kind, fn){ if (S.feeds[kind]) S.feeds[kind] = S.feeds[kind].filter(p => !fn(p)); if (S.tab === 'home' && kind === 'gratitude') renderHome(); if (S.tab === 'prayer' && kind === 'prayer') renderPrayer(); }
+async function hiddenSheet(){
+  openSheet(`<h3>${tr('Hidden members')}</h3><p class="small">${tr('Loading…')}</p>`);
+  const { data, error } = await sb.rpc('my_blocks'); if ($('#sheet').hidden) return;
+  if (error){ openSheet(`<h3>${tr('Hidden members')}</h3><p>${esc(friendly(error))}</p><button class="btn" data-close style="width:100%">${tr('Close')}</button>`); return; }
+  openSheet(`<h3>${tr('Hidden members')}</h3>${data.length ? `<p class="small">${tr('You don’t see posts from these members.')}</p><div class="set">${data.map(b=>`<div><span class="row" style="gap:10px;flex-wrap:nowrap"><span style="width:32px;flex:none">${avatarHTML(b.name ? b : { anon:true })}</span><span>${b.name ? esc(b.name) : tr('A member who posted anonymously')}</span></span><button class="linkbtn" data-unhide="${b.id}" style="white-space:nowrap;flex:none">${tr('Show again')}</button></div>`).join('')}</div>` : `<p>${tr('You haven’t hidden anyone.')}</p>`}<button class="btn" data-close style="width:100%">${tr('Done')}</button>`);
+}
+async function unhide(id){ const { error } = await sb.rpc('unblock', { p_id:+id }); if (error){ toast(friendly(error)); return; } S.feeds = { gratitude:null, prayer:null }; toast('Their posts will show again'); hiddenSheet(); }
+function deleteSheet(){
+  openSheet(`<h3>${tr('Delete your account?')}</h3><p>${tr('This deletes your profile, your gratitude and prayer posts, your personal prayer requests and your whole Journal for good. It can’t be undone.')}</p><p class="small">${tr('Only need a break? You can deactivate your profile instead and come back later.')} ${tr('Want to keep your Journal? Export it first.')}</p>
+  <label class="field">${tr('Type your password to confirm')}<input id="dpw" type="password" autocomplete="current-password"></label><p class="err" id="derr" role="alert"></p>
+  <div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" id="dgo" style="flex:1;background:#c0392b">${tr('Delete my account')}</button></div>`);
+  $('#dgo').onclick = async () => { const pw = $('#dpw').value, b = $('#dgo'); if (!pw){ $('#derr').textContent = tr('Please type your password.'); return; }
+    busy(b, true, 'Deleting…');
+    const { error:e1 } = await sb.auth.signInWithPassword({ email:S.user.email, password:pw });
+    if (e1){ busy(b, false); $('#derr').textContent = friendly(e1); return; }
+    const ds = await deviceSub(); if (ds) await sb.rpc('remove_push_sub', { p_endpoint:ds.endpoint }).catch(()=>{});
+    const { error } = await sb.rpc('delete_my_account');
+    if (error){ busy(b, false); $('#derr').textContent = friendly(error); return; }
+    Snd.stop(); await sb.auth.signOut({ scope:'local' }).catch(()=>{});
+    Object.keys(localStorage).filter(k => k.startsWith('gratitude-') && k !== LKEY).forEach(k => localStorage.removeItem(k));
+    S.user = null; S.profile = null; S.people = {}; S.feeds = { gratitude:null, prayer:null }; S.journal = {}; annShown = false; ob = freshOb();
+    closeSheet(); render(); openSheet(`<h3>${tr('Your account has been deleted')}</h3><p>${tr('Thank you for the gratitude you shared here. God bless you.')}</p><button class="btn" data-close style="width:100%">${tr('Close')}</button>`); };
+}
+
 // ---------- hearts for the verse of the day (one per member, can't be taken back) ----------
 let vh = { day:null, hearts:0, mine:false, loaded:false };
 function heartBtn(){ return `<button class="btn soft vheart ${vh.mine?'on':''}" data-vheart aria-pressed="${vh.mine}" aria-label="${tr('Love this verse')}">${ic('heart', vh.mine)}<span>${vh.loaded ? vh.hearts : ''}</span></button>`; }
@@ -550,7 +606,7 @@ function settings(){
   <h4 style="margin:12px 0 0">${tr('Ambience theme')}</h4><div class="themes" style="margin-top:8px">${Object.keys(AMB).map(k=>`<button class="tcard ${u.theme===k?'sel':''}" data-setth="${k}" style="height:84px">${scene(k)}<span>${ambName(k)}</span></button>`).join('')}</div>
   <h4 style="margin:16px 0 0">${tr('Daily reminder')}</h4><div class="set" id="remset">${remSetHTML()}</div>
   <h4 style="margin:16px 0 0">${tr('Profile')}</h4><div class="set"><div><label for="sn">${tr('Display name')}</label><input id="sn" value="${esc(u.name)}" maxlength="30" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><div><label for="sph">${tr('Phone')}</label><input id="sph" type="tel" value="${esc(S.phone)}" maxlength="30" placeholder="${tr('Optional')}" style="text-align:right;border:0;background:transparent;font-size:16px;width:55%"></div><button data-avpick>${tr('Change picture')} <span class="small">${tr('Photo or avatar')}</span></button></div>
-  <div class="set"><button data-export>${tr('Export my journal')} <span class="small">${tr('All entries as a text file')}</span></button><button data-about>${tr('About and community rules')}</button><button data-signout>${tr('Sign out')}</button><button class="danger" data-deact>${tr('Deactivate profile')}</button></div>
+  <div class="set"><button data-export>${tr('Export my journal')} <span class="small">${tr('All entries as a text file')}</span></button><button data-about>${tr('About and community rules')}</button><button data-hidden>${tr('Hidden members')}</button><button data-signout>${tr('Sign out')}</button><button class="danger" data-deact>${tr('Deactivate profile')}</button><button class="danger" data-delacct>${tr('Delete account')}</button></div>
   <button class="btn" data-close style="width:100%">${tr('Done')}</button>`);
   $('#vol').oninput = e => { P.vol = +e.target.value; Snd.setVolume(P.vol); saveP(); };
   $('#sn').onchange = async e => { const v = e.target.value.trim(); if (v && await saveProfile({ name:v })){ render(); toast('Name updated'); } };
@@ -636,6 +692,13 @@ document.addEventListener('click', async e => {
   else if (d.close !== undefined) closeSheet();
   else if (d.compose) compose(d.compose);
   else if (d.react) react(d.react, d.kind, t);
+  else if (d.more) postMenu(d.more, d.kind);
+  else if (d.report) reportSheet(d.report, d.kind);
+  else if (d.hide) hideSheet(d.hide, d.kind);
+  else if (d.dohide) doHide(d.dohide, d.kind, t);
+  else if (d.hidden !== undefined) hiddenSheet();
+  else if (d.unhide) unhide(d.unhide);
+  else if (d.delacct !== undefined) deleteSheet();
   else if (d.vheart !== undefined) heartVerse();
   else if (d.personal !== undefined) personal();
   else if (d.share !== undefined) share();
@@ -659,7 +722,7 @@ document.addEventListener('click', async e => {
   else if (d.setfig !== undefined){ if (await saveProfile({ fig:+d.setfig, photo:null })){ closeSheet(); render(); toast('Picture updated'); } }
   else if (d.export !== undefined) exportJournal();
   else if (d.install !== undefined) install();
-  else if (d.about !== undefined) openSheet(`<h3>${tr('About')}</h3><p>${tr('A daily place for gratitude, Scripture and shared prayer.')}</p><p><b>${tr('Community rules.')}</b> ${tr('Be kind and keep posts about gratitude and prayer. The gratitude feed starts fresh on the 1st of each month and prayer requests last 90 days. Our team removes posts that are unkind or unsafe.')}</p><p><b>${tr('Your privacy.')}</b> ${tr('Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.')}</p><p class="small">${tr('Scripture quotations are from the {bible}, which is in the public domain. Ambience sounds are generated by your phone.', { bible:BIBLE[getLang()] })}</p><button class="btn" data-close style="width:100%">${tr('Close')}</button>`);
+  else if (d.about !== undefined) openSheet(`<h3>${tr('About')}</h3><p>${tr('A daily place for gratitude, Scripture and shared prayer.')}</p><p><b>${tr('Community rules.')}</b> ${tr('Be kind and keep posts about gratitude and prayer. The gratitude feed starts fresh on the 1st of each month and prayer requests last 90 days. Our team removes posts that are unkind or unsafe.')}</p><p><b>${tr('Your privacy.')}</b> ${tr('Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.')}</p><p class="small">${tr('Scripture quotations are from the {bible}, which is in the public domain. Ambience sounds are generated by your phone.', { bible:BIBLE[getLang()] })}</p><p class="small"><a href="${legal('terms')}" target="_blank" rel="noopener">${tr('Community guidelines and terms')}</a> · <a href="${legal('privacy')}" target="_blank" rel="noopener">${tr('Privacy policy')}</a></p><button class="btn" data-close style="width:100%">${tr('Close')}</button>`);
   else if (d.signout !== undefined){ Snd.stop(); closeSheet(); const ds = await deviceSub(); if (ds) await sb.rpc('remove_push_sub', { p_endpoint:ds.endpoint }); await sb.auth.signOut(); S.user = null; S.profile = null; annShown = false; ob = freshOb(); render(); }
   else if (d.deact !== undefined) openSheet(`<h3>${tr('Deactivate your profile?')}</h3><p>${tr('Your profile and posts are hidden from others. Your Journal is kept, and you can come back any time.')}</p><div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" data-dodeact style="flex:1;background:#c0392b">${tr('Deactivate')}</button></div>`);
   else if (d.dodeact !== undefined){ Snd.stop(); if (await saveProfile({ deactivated:true })){ closeSheet(); ob = freshOb(); render(); } }

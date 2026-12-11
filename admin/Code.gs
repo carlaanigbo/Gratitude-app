@@ -16,6 +16,9 @@
  *    Members see them as ordinary members. Nobody can sign in with them, so they never like or pray.
  *  - Team posts tab: pick a team profile, Gratitude or Prayer, type the text and tick Post?. It goes to the app straight away.
  *    Changing the Text (or Anonymous?) of a sent row updates that post in the app.
+ *  - Reports tab: posts that members reported (refreshed every 10 minutes, and you get an email for new ones).
+ *    Tick "Delete post?" and choose "Delete ticked posts" to remove the post, or tick "Dismiss?" and choose
+ *    "Dismiss ticked reports" if the post is fine. Either way the member who reported it no longer sees it.
  *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
@@ -33,6 +36,7 @@ function onOpen() {
     .addItem('Refresh posts', 'refreshPosts')
     .addItem('Refresh members', 'refreshMembers')
     .addItem('Delete ticked posts', 'deleteTicked')
+    .addItem('Dismiss ticked reports', 'dismissTicked')
     .addSeparator()
     .addItem('Check for personal prayer requests', 'syncPersonal')
     .addItem('Close ticked requests', 'closeDone')
@@ -93,6 +97,7 @@ var TABS = {
   'Members':         ['Name', 'Email', 'Joined', 'Last signed in', 'Status'],
   'Team profiles':   ['#', 'Name shown in the app', 'Avatar', 'Active?', 'Status'],
   'Team posts':      ['Post?', 'Team profile', 'Type', 'Text', 'Characters', 'Anonymous?', 'Status', 'Posted', 'Post ID'],
+  'Reports':         ['Delete post?', 'Reported', 'Reason', 'Note', 'Wall', 'Post text', 'Post ID', 'Posted by', 'Shown as', 'Reported by', 'Dismiss?', 'Report ID'],
   'Settings':        ['Setting', 'Value', 'Notes'],
   'Archive':         ['Date', 'Members', 'Gratitude posts this month', 'Prayers in last 24h', 'Personal requests waiting']
 };
@@ -134,6 +139,47 @@ function refreshPosts() {
     if (prayer) sh.getRange(1, 8, Math.max(rows.length + 1, 2), 1).setBackground('#efe6f7');
   });
   try { refreshVerseHearts(); } catch (e) { console.log('verse hearts: ' + e.message); }
+  try { refreshReports(); } catch (e) { console.log('reports: ' + e.message); }
+}
+// ---------- reports from members ----------
+var REASONS = { unkind: 'Unkind or offensive', spam: 'Spam or advertising', offtopic: 'Not about gratitude or prayer', danger: 'Someone may be in danger', other: 'Something else' };
+function refreshReports() {
+  var sh = sheet('Reports'), width = TABS['Reports'].length, del = {}, dis = {};
+  sh.getRange(1, 1, 1, width).setValues([TABS['Reports']]).setFontWeight('bold');
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues().forEach(function (r) {
+    if (r[0] === true) del[r[6]] = true;
+    if (r[10] === true) dis[r[11]] = true;
+  });
+  var rows = api('get', 'reports?select=id,created_at,reason,note,post_id,post:posts(kind,text,anon,author:profiles!posts_user_id_fkey(name)),reporter:profiles!reports_reporter_fk(name)&dismissed=eq.false&order=created_at.desc&limit=500');
+  clearBody(sh);
+  var out = rows.map(function (r) {
+    var p = r.post || {};
+    return [del[r.post_id] === true, fmt(r.created_at), REASONS[r.reason] || r.reason, r.note || '', p.kind === 'prayer' ? 'Prayer wall' : 'Gratitude', p.text || '', r.post_id,
+      (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', (r.reporter && r.reporter.name) || '?', dis[r.id] === true, r.id];
+  });
+  if (out.length) {
+    sh.getRange(2, 1, out.length, width).setValues(out);
+    sh.getRange(2, 1, out.length, 1).insertCheckboxes(); sh.getRange(2, 11, out.length, 1).insertCheckboxes();
+  }
+  sh.getRange('F:F').setWrap(true); sh.setColumnWidth(6, 320);
+}
+function dismissTicked() {
+  var ui = SpreadsheetApp.getUi(), sh = sheet('Reports'), ids = [];
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 12).getValues().forEach(function (r) { if (r[10] === true && r[11]) ids.push(r[11]); });
+  if (!ids.length) { ui.alert('Tick "Dismiss?" next to the reports that need no action first.'); return; }
+  api('patch', 'reports?id=in.(' + ids.join(',') + ')', { dismissed: true });
+  refreshReports(); ui.alert(ids.length + ' report(s) dismissed. The posts stay in the app.');
+}
+// Emails you when members report posts (checked every 10 minutes).
+function checkNewReports() {
+  var props = PropertiesService.getScriptProperties(), last = Number(props.getProperty('LAST_REPORT') || 0);
+  var rows = api('get', 'reports?select=id,reason,note,post:posts(kind,text)&id=gt.' + last + '&order=id.asc');
+  if (!rows.length) return;
+  props.setProperty('LAST_REPORT', String(rows[rows.length - 1].id));
+  var body = rows.map(function (r) { var p = r.post || {};
+    return (REASONS[r.reason] || r.reason) + (r.note ? ': ' + r.note : '') + '\n' + (p.kind === 'prayer' ? 'Prayer wall' : 'Gratitude') + ': "' + (p.text || '') + '"'; }).join('\n\n');
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), rows.length + ' post' + (rows.length > 1 ? 's' : '') + ' reported in the Gratitude app',
+    body + '\n\nSee the Reports tab: ' + SpreadsheetApp.getActive().getUrl());
 }
 // Sends a Team prayers number to the app as soon as it is typed (no refresh needed).
 function onTeamPrayerEdit(e) {
@@ -186,9 +232,9 @@ function refreshVerseHearts() {
 }
 function deleteTicked() {
   var ui = SpreadsheetApp.getUi(), ids = [];
-  ['Gratitude', 'Prayer wall'].forEach(function (n) {
+  ['Gratitude', 'Prayer wall', 'Reports'].forEach(function (n) {
     var sh = sheet(n); if (sh.getLastRow() < 2) return;
-    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) { if (r[0] === true && r[6]) ids.push(r[6]); });
+    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) { if (r[0] === true && r[6] && ids.indexOf(r[6]) < 0) ids.push(r[6]); });
   });
   if (!ids.length) { ui.alert('Tick the "Delete?" box next to the posts you want to remove first.'); return; }
   if (ui.alert('Delete ' + ids.length + ' post(s) from the app for everyone?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
@@ -201,6 +247,8 @@ function syncPersonal() {
   try { sendTeamPosts(true); } catch (e) { console.log('team posts: ' + e.message); }
   try { refreshPosts(); } catch (e) { console.log('refreshPosts: ' + e.message); }
   try { refreshMembers(); } catch (e) { console.log('refreshMembers: ' + e.message); }
+  try { checkNewReports(); } catch (e) { console.log('reports email: ' + e.message); }
+  try { tidyPersonal(); } catch (e) { console.log('tidy personal: ' + e.message); }
   var sh = sheet('Personal prayer'), props = PropertiesService.getScriptProperties();
   var last = Number(props.getProperty('LAST_PERSONAL') || 0);
   var rows = api('get', 'personal_prayers?select=*&id=gt.' + last + '&order=id.asc');
@@ -216,6 +264,16 @@ function syncPersonal() {
   var body = rows.map(function (r) { return r.name + ' (' + r.best_time + ')\n' + r.message + '\nWhatsApp: https://wa.me/' + String(r.whatsapp).replace(/[^0-9]/g, ''); }).join('\n\n');
   MailApp.sendEmail(Session.getEffectiveUser().getEmail(), rows.length + ' new personal prayer request' + (rows.length > 1 ? 's' : ''),
     body + '\n\nOpen the admin Sheet: ' + SpreadsheetApp.getActive().getUrl());
+}
+// When a member deletes their account, their open requests leave the app; remove them from this tab too.
+function tidyPersonal() {
+  var sh = sheet('Personal prayer'); if (sh.getLastRow() < 2) return;
+  var live = {}; api('get', 'personal_prayers?select=id').forEach(function (r) { live[r.id] = true; });
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues();
+  for (var i = vals.length - 1; i >= 0; i--) {
+    var r = vals[i]; if (!r[6] || r[3] === 'closed' || live[r[6]]) continue;
+    sh.deleteRow(i + 2);
+  }
 }
 function closeDone() {
   var ui = SpreadsheetApp.getUi(), sh = sheet('Personal prayer'); if (sh.getLastRow() < 2) return;
