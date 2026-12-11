@@ -192,3 +192,8 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .vheart{padding:10px 14px!important;gap:6px}
 .vheart.on{background:var(--heart,#7b4fc9);color:#fff}
 @media(max-width:370px){.vacts{gap:6px}.vacts .btn{font-size:13px;padding:10px 6px;gap:5px}.vheart{padding:10px 10px!important}}
+/* language picker */
+.wlang{position:absolute!important;top:calc(env(safe-area-inset-top) + 16px);left:24px;right:24px}
+.rseg.glass{background:#0000004d;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.rseg.glass button{color:#fff}.rseg.glass button.sel{background:#fff;color:#5e3489}
+.field .rseg{font-size:15px}
