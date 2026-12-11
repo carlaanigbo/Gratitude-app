@@ -150,8 +150,10 @@ drop policy if exists "anyone reads verses" on public.verses;
 create policy "anyone reads verses" on public.verses for select to anon, authenticated using (true);
 
 -- Column-level protection: members cannot change these flags or ids themselves.
+-- Each member's app language (en, es or fr). See languages.sql for the Spanish and French verses.
+alter table public.profiles add column if not exists lang text not null default 'en';
 revoke update on public.profiles from authenticated;
-grant update (name, photo, fig, theme, onboarded, deactivated) on public.profiles to authenticated;
+grant update (name, photo, fig, theme, onboarded, deactivated, lang) on public.profiles to authenticated;
 revoke select on public.posts from anon, authenticated;
 revoke update on public.posts, public.reactions, public.personal_prayers from anon, authenticated;
 revoke select on public.personal_prayers, public.reactions from anon, authenticated;
@@ -166,7 +168,7 @@ grant insert, delete on public.posts, public.reactions to authenticated;
 grant insert on public.personal_prayers to authenticated;
 grant select on public.verses to anon, authenticated;
 revoke update on public.profiles from authenticated;
-grant update (name, photo, fig, theme, onboarded, deactivated) on public.profiles to authenticated;
+grant update (name, photo, fig, theme, onboarded, deactivated, lang) on public.profiles to authenticated;
 grant usage on all sequences in schema public to authenticated;
 
 -- ---------- The feeds ----------
