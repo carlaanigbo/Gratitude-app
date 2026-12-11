@@ -9,20 +9,52 @@
 //   {"action":"test"}  with the member's sign-in token: sends them a test notification now
 
 const SITE = 'https://gratitudeapp.ohelshalom.com';
+// Reminder messages in each member's language (English if none is set).
 const MSG = {
-  morning: [
-    ['Good morning, {n}', 'What’s the first blessing you noticed today?'],
-    ['Fresh mercies, fresh day', 'His mercies are new every morning. Name one before breakfast.'],
-    ['Coffee and gratitude?', 'One minute, one thank you. Then go conquer the day.']],
-  afternoon: [
-    ['Midday pause', 'Stop, breathe and name one good thing so far.'],
-    ['Halfway there, {n}', 'What has made you smile today? Write it down.'],
-    ['Little things count', 'A kind word, a warm meal. What are you thankful for?']],
-  evening: [
-    ['Before you rest, {n}', 'Look back on today. Where did you see God’s goodness?'],
-    ['Count your blessings', 'Literally. How many can you name tonight?'],
-    ['Day done, well done', 'End it with thanks. Your journal is waiting.']],
+  en: {
+    morning: [
+      ['Good morning, {n}', 'What’s the first blessing you noticed today?'],
+      ['Fresh mercies, fresh day', 'His mercies are new every morning. Name one before breakfast.'],
+      ['Coffee and gratitude?', 'One minute, one thank you. Then go conquer the day.']],
+    afternoon: [
+      ['Midday pause', 'Stop, breathe and name one good thing so far.'],
+      ['Halfway there, {n}', 'What has made you smile today? Write it down.'],
+      ['Little things count', 'A kind word, a warm meal. What are you thankful for?']],
+    evening: [
+      ['Before you rest, {n}', 'Look back on today. Where did you see God’s goodness?'],
+      ['Count your blessings', 'Literally. How many can you name tonight?'],
+      ['Day done, well done', 'End it with thanks. Your journal is waiting.']],
+  },
+  es: {
+    morning: [
+      ['Buenos días, {n}', '¿Cuál es la primera bendición que has notado hoy?'],
+      ['Nuevas misericordias, nuevo día', 'Sus misericordias son nuevas cada mañana. Nombra una antes del desayuno.'],
+      ['¿Un café y gratitud?', 'Un minuto, un gracias. Y luego, a conquistar el día.']],
+    afternoon: [
+      ['Pausa de mediodía', 'Detente, respira y nombra algo bueno de hoy.'],
+      ['A mitad del día, {n}', '¿Qué te ha hecho sonreír hoy? Escríbelo.'],
+      ['Las cosas pequeñas cuentan', 'Una palabra amable, una comida caliente. ¿Por qué das gracias?']],
+    evening: [
+      ['Antes de descansar, {n}', 'Mira atrás. ¿Dónde viste hoy la bondad de Dios?'],
+      ['Cuenta tus bendiciones', 'De verdad. ¿Cuántas puedes nombrar esta noche?'],
+      ['Día terminado, bien hecho', 'Termínalo dando gracias. Tu diario te espera.']],
+  },
+  fr: {
+    morning: [
+      ['Bonjour, {n}', 'Quelle est la première bénédiction que tu as remarquée aujourd’hui ?'],
+      ['Nouvelles grâces, nouveau jour', 'Ses bontés se renouvellent chaque matin. Nommes-en une avant le petit-déjeuner.'],
+      ['Un café et un merci ?', 'Une minute, un merci. Puis va conquérir ta journée.']],
+    afternoon: [
+      ['Pause de midi', 'Arrête-toi, respire et nomme une bonne chose de la journée.'],
+      ['À mi-chemin, {n}', 'Qu’est-ce qui t’a fait sourire aujourd’hui ? Écris-le.'],
+      ['Les petites choses comptent', 'Un mot gentil, un repas chaud. Pour quoi es-tu reconnaissant ?']],
+    evening: [
+      ['Avant de te reposer, {n}', 'Repense à ta journée. Où as-tu vu la bonté de Dieu ?'],
+      ['Compte tes bénédictions', 'Vraiment. Combien peux-tu en nommer ce soir ?'],
+      ['Journée finie, bien joué', 'Termine-la en rendant grâce. Ton journal t’attend.']],
+  },
 };
+const FRIEND = { en: 'friend', es: 'amigo', fr: 'ami' };
 
 const env = (k) => (globalThis.Deno ? Deno.env.get(k) : process.env[k]) || '';
 const BASE = env('SUPABASE_URL');
@@ -99,11 +131,13 @@ async function push(sub, message, keys, ttl = 3600) {
 }
 
 // ---------- what each reminder says ----------
-function message(moment, name, day = new Date()) {
-  const list = MSG[moment] || MSG.evening;
+function message(moment, name, lang = 'en', day = new Date()) {
+  const set = MSG[lang] || MSG.en;
+  const list = set[moment] || set.evening;
   const doy = Math.floor((Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()) - Date.UTC(day.getUTCFullYear(), 0, 0)) / 864e5);
   const [t, b] = list[doy % list.length];
-  const first = String(name || 'friend').trim().split(/\s+/)[0] || 'friend';
+  const friend = FRIEND[lang] || FRIEND.en;
+  const first = String(name || friend).trim().split(/\s+/)[0] || friend;
   return { title: t.replace('{n}', first), body: b, url: './?tab=journal', tag: 'gratitude-reminder' };
 }
 
@@ -111,9 +145,15 @@ async function sendDue() {
   const due = await rest('POST', 'rpc/claim_due_reminders', {});
   if (!due.length) return { due: 0, sent: 0 };
   const keys = await getKeys(); let sent = 0; const errors = [];
+  // Each member's language. If the language column isn't there yet, everyone gets English.
+  const langs = {};
+  try {
+    const ids = [...new Set(due.map((d) => d.user_id))];
+    for (const p of await rest('GET', `profiles?select=id,lang&id=in.(${ids.join(',')})`)) langs[p.id] = p.lang;
+  } catch (_) { /* English for everyone */ }
   for (const d of due) {
     try {
-      const r = await push(d, message(d.moment, d.name), keys);
+      const r = await push(d, message(d.moment, d.name, langs[d.user_id]), keys);
       if (r.ok) sent++;
       else { if (r.gone) await rest('DELETE', `push_subs?id=eq.${d.sub_id}`); errors.push(`${r.status} ${r.text}`); }
     } catch (e) { errors.push(String(e.message || e)); }
@@ -128,12 +168,12 @@ async function sendTest(req) {
   const user = await u.json();
   const [subs, prof, rem] = await Promise.all([
     rest('GET', `push_subs?select=id,endpoint,p256dh,auth&user_id=eq.${user.id}`),
-    rest('GET', `profiles?select=name&id=eq.${user.id}`),
+    rest('GET', `profiles?select=*&id=eq.${user.id}`),
     rest('GET', `reminders?select=moment&user_id=eq.${user.id}`)]);
   if (!subs.length) return { error: 'Notifications are not turned on on this phone yet.' };
   const keys = await getKeys(); let sent = 0;
   for (const s of subs) {
-    const r = await push(s, message(rem[0]?.moment || 'evening', prof[0]?.name), keys, 600);
+    const r = await push(s, message(rem[0]?.moment || 'evening', prof[0]?.name, prof[0]?.lang), keys, 600);
     if (r.ok) sent++; else if (r.gone) await rest('DELETE', `push_subs?id=eq.${s.id}`);
   }
   return sent ? { sent } : { error: 'The test could not be delivered. Try turning notifications off and on again.' };
