@@ -15,6 +15,7 @@
  *  - Team profiles tab: up to 10 helper profiles. Type the name members see, pick an avatar, tick Active?.
  *    Members see them as ordinary members. Nobody can sign in with them, so they never like or pray.
  *  - Team posts tab: pick a team profile, Gratitude or Prayer, type the text and tick Post?. It goes to the app straight away.
+ *    Changing the Text (or Anonymous?) of a sent row updates that post in the app.
  *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
@@ -139,7 +140,10 @@ function onTeamPrayerEdit(e) {
   if (!e || !e.range) return;
   var sh = e.range.getSheet();
   if (sh.getName() === 'Team profiles' && e.range.getLastRow() >= 2) { saveTeamProfiles(true); return; }
-  if (sh.getName() === 'Team posts' && e.range.getLastRow() >= 2) { sendTeamPosts(true); return; }
+  if (sh.getName() === 'Team posts' && e.range.getLastRow() >= 2) {
+    if (e.range.getColumn() <= 6 && e.range.getLastColumn() >= 4) updateTeamPosts(Math.max(2, e.range.getRow()), e.range.getLastRow());
+    sendTeamPosts(true); return;
+  }
   if (sh.getName() === 'Verse hearts' && e.range.getColumn() <= 4 && e.range.getLastColumn() >= 4 && e.range.getLastRow() >= 2) {
     var f = Math.max(2, e.range.getRow());
     sh.getRange(f, 1, e.range.getLastRow() - f + 1, 4).getValues().forEach(function (r) {
@@ -479,4 +483,25 @@ function sendTeamPosts(silent) {
   });
   if (silent) { if (msg) ss.toast(msg, 'Gratitude admin', 4); }
   else SpreadsheetApp.getUi().alert(msg || 'Tick Post? next to the team posts you want to send first.');
+}
+// Text or Anonymous? changed on a row that was already sent: update that post in the app
+// (it keeps its time and its prayed count).
+function updateTeamPosts(first, last) {
+  var msg = withLock(function () {
+    var sh = sheet('Team posts'); last = Math.min(last, sh.getLastRow()); if (last < first) return '';
+    var done = 0, problems = 0;
+    sh.getRange(first, 1, last - first + 1, 9).getValues().forEach(function (r, i) {
+      if (r[8] === '' || !r[8]) return;
+      var row = first + i, text = String(r[3]).trim();
+      if (!text) { problems++; sh.getRange(row, 7).setValue('The text is empty, so the post in the app was not changed. To remove it, use Delete? in the ' + (String(r[2]) === 'Prayer' ? 'Prayer wall' : 'Gratitude') + ' tab.'); return; }
+      if (text.length > TEXT_LIMIT) { problems++; sh.getRange(row, 7).setValue('Too long: ' + text.length + ' of ' + TEXT_LIMIT + ' characters, so the post in the app was not changed. Please shorten it.'); return; }
+      try {
+        var res = api('patch', 'posts?id=eq.' + r[8], { text: text, anon: r[5] === true }, { Prefer: 'return=representation' });
+        if (!res || !res.length) { problems++; sh.getRange(row, 7).setValue('This post is no longer in the app (deleted or expired).'); return; }
+        done++; sh.getRange(row, 7).setValue('Updated ✓ ' + Utilities.formatDate(new Date(), tz(), 'd MMM HH:mm') + ' (members see it next time they open the app)');
+      } catch (e) { problems++; sh.getRange(row, 7).setValue('Could not update: ' + e.message); }
+    });
+    return done || problems ? done + ' team post(s) updated in the app' + (problems ? '. Please check the Status column.' : '.') : '';
+  });
+  if (msg) SpreadsheetApp.getActive().toast(msg, 'Gratitude admin', 4);
 }
