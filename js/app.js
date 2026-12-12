@@ -461,16 +461,20 @@ async function pageView(k){
   <textarea id="jt" aria-label="${tr('Journal entry')}" placeholder="${tr('Write freely what is in your heart today…')}">${esc(e.text)}</textarea>
   ${e.stickers.map((s,i)=>`<div class="stk ${s.w?'word':''} ${jSel===i?'sel':''}" data-si="${i}" style="left:${s.x}%;top:${s.y}px">${s.w?esc(s.w):stkSVG(s.k)}</div>`).join('')}</div>
   <div class="duo"><button class="btn soft" data-jshare>${ic('share')} ${tr('Share via…')}</button><button class="btn soft" data-export>${ic('book')} ${tr('Export journal')}</button></div>
-  <div class="row" style="justify-content:space-between;margin-top:10px"><span class="small" id="saved">${tr(e.dirty?'Not saved yet. Check your connection.':'Saved to your account')}</span>${jSel>-1?`<button class="btn soft" data-unstk>${tr('Remove sticker')}</button>`:`<span class="small">${tr('Tap a sticker to add it, drag to move')}</span>`}</div>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><span class="small" id="saved">${tr(e.dirty?'Not saved yet. Check your connection.':'Saved to your account')}</span>${jSel>-1?`<button class="btn soft" data-unstk>${tr('Remove sticker')}</button>`:`<span class="small">${tr('Tap a sticker on the page, then drag it to move')}</span>`}</div>
   <div class="stkbar">${STK.map(([s])=>`<button data-stk="${s}" aria-label="${tr('Sticker')}">${stkSVG(s)}</button>`).join('')}${WORDS.map(w=>`<button class="w" data-stkw="${esc(wordName(w))}">${esc(wordName(w))}</button>`).join('')}</div>`;
-  const ta = $('#jt'); ta.oninput = () => { e.text = ta.value.slice(0, 20000); queueSave(k); };
+  const ta = $('#jt'), grow = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }; grow(); ta.oninput = () => { e.text = ta.value.slice(0, 20000); grow(); queueSave(k); };
   dragStickers(k); if (!jList && !jPrefetch) prefetchJournal();
 }
 function dragStickers(k){
-  const pg = $('#pg'); pg.querySelectorAll('.stk').forEach(el => { let sx, sy, ox, oy, moved;
-    el.onpointerdown = ev => { el.setPointerCapture(ev.pointerId); const s = S.journal[k].stickers[+el.dataset.si]; sx = ev.clientX; sy = ev.clientY; ox = s.x; oy = s.y; moved = false;
-      el.onpointermove = m => { const dx = m.clientX-sx, dy = m.clientY-sy; if (Math.abs(dx)+Math.abs(dy) > 4) moved = true; s.x = Math.min(85, Math.max(0, ox+dx/pg.clientWidth*100)); s.y = Math.min(pg.clientHeight-60, Math.max(0, oy+dy)); el.style.left = s.x+'%'; el.style.top = s.y+'px'; };
-      el.onpointerup = () => { el.onpointermove = null; if (moved) queueSave(k, true); else { jSel = jSel === +el.dataset.si ? -1 : +el.dataset.si; pageView(k); } }; }; });
+  // A sticker stays put while you scroll. Tap it first to select it, then drag it to move it.
+  const pg = $('#pg'); pg.querySelectorAll('.stk').forEach(el => { let sx, sy, ox, oy, moved; const i = +el.dataset.si, sel = jSel === i;
+    el.onpointerdown = ev => { const s = S.journal[k].stickers[i]; sx = ev.clientX; sy = ev.clientY; ox = s.x; oy = s.y; moved = false;
+      if (sel){ el.setPointerCapture(ev.pointerId);
+        el.onpointermove = m => { const dx = m.clientX-sx, dy = m.clientY-sy; if (Math.abs(dx)+Math.abs(dy) > 4) moved = true; s.x = Math.min(85, Math.max(0, ox+dx/pg.clientWidth*100)); s.y = Math.min(pg.clientHeight-60, Math.max(0, oy+dy)); el.style.left = s.x+'%'; el.style.top = s.y+'px'; }; }
+      else el.onpointermove = m => { if (Math.abs(m.clientX-sx)+Math.abs(m.clientY-sy) > 8) moved = true; };
+      el.onpointerup = () => { el.onpointermove = null; if (moved){ if (sel) queueSave(k, true); } else { jSel = sel ? -1 : i; pageView(k); } };
+      el.onpointercancel = () => { el.onpointermove = null; }; }; });
 }
 async function loadList(){
   if (jList) return jList;
