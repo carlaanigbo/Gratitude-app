@@ -12,6 +12,13 @@
  *  - Members tab: everyone who has registered (name, email, dates). Refreshed every 10 minutes.
  *  - Announcements tab: banners shown at the top of the app. Fill a row, tick Show?, choose how often
  *    (Once, Once a day, Every visit), then choose "Publish announcements". Untick Show? to stop one.
+ *  - Team profiles tab: up to 10 helper profiles. Type the name members see, pick an avatar, tick Active?.
+ *    Members see them as ordinary members. Nobody can sign in with them, so they never like or pray.
+ *  - Team posts tab: pick a team profile, Gratitude or Prayer, type the text and tick Post?. It goes to the app straight away.
+ *    Changing the Text (or Anonymous?) of a sent row updates that post in the app.
+ *  - Reports tab: posts that members reported (refreshed every 10 minutes, and you get an email for new ones).
+ *    Tick "Delete post?" and choose "Delete ticked posts" to remove the post, or tick "Dismiss?" and choose
+ *    "Dismiss ticked reports" if the post is fine. Either way the member who reported it no longer sees it.
  *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
@@ -29,6 +36,7 @@ function onOpen() {
     .addItem('Refresh posts', 'refreshPosts')
     .addItem('Refresh members', 'refreshMembers')
     .addItem('Delete ticked posts', 'deleteTicked')
+    .addItem('Dismiss ticked reports', 'dismissTicked')
     .addSeparator()
     .addItem('Check for personal prayer requests', 'syncPersonal')
     .addItem('Close ticked requests', 'closeDone')
@@ -37,6 +45,9 @@ function onOpen() {
     .addItem('Upload verses to the app', 'uploadVerses')
     .addSeparator()
     .addItem('Publish announcements', 'publishAnnouncements')
+    .addSeparator()
+    .addItem('Save team profiles', 'saveTeamProfiles')
+    .addItem('Send ticked team posts', 'sendTeamPostsMenu')
     .addSeparator()
     .addItem('Save settings to the app', 'saveSettings')
     .addToUi();
@@ -53,7 +64,7 @@ function connect() {
   props.setProperty('URL', u.getResponseText().trim().replace(/\/+$/, ''));
   props.setProperty('KEY', k.getResponseText().trim());
   try { api('get', 'verses?select=month&limit=1'); } catch (e) { ui.alert('Could not connect: ' + e.message + '\n\nPlease check the URL and key and try again.'); return; }
-  setupTabs();
+  setupTabs(); teamSheets();
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncPersonal').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(6).create();
@@ -84,6 +95,9 @@ var TABS = {
   'Verse hearts':    ['Date', 'Verse', 'Hearts by members', 'Team hearts (type a number)'],
   'Announcements':   ['Show?', 'Icon', 'Title', 'Short text', 'Full text (Read more)', 'How often', 'Start date', 'End date', 'ID'],
   'Members':         ['Name', 'Email', 'Joined', 'Last signed in', 'Status'],
+  'Team profiles':   ['#', 'Name shown in the app', 'Avatar', 'Active?', 'Status'],
+  'Team posts':      ['Post?', 'Team profile', 'Type', 'Text', 'Characters', 'Anonymous?', 'Status', 'Posted', 'Post ID'],
+  'Reports':         ['Delete post?', 'Reported', 'Reason', 'Note', 'Wall', 'Post text', 'Post ID', 'Posted by', 'Shown as', 'Reported by', 'Dismiss?', 'Report ID'],
   'Settings':        ['Setting', 'Value', 'Notes'],
   'Archive':         ['Date', 'Members', 'Gratitude posts this month', 'Prayers in last 24h', 'Personal requests waiting']
 };
@@ -99,7 +113,8 @@ function fmt(iso) { return Utilities.formatDate(new Date(iso), tz(), 'd MMM yyyy
 // ---------- moderation ----------
 function refreshPosts() {
   try { ensureEditTrigger(); } catch (e) { console.log('edit trigger: ' + e.message); }
-  var posts = api('get', 'posts?select=id,kind,anon,text,created_at,extra_prayers,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
+  var posts = api('get', 'posts?select=id,kind,anon,text,created_at,extra_prayers,user_id,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
+  var team = teamIds();
   var byId = {}; posts.forEach(function (p) { byId[p.id] = p; });
   [['Gratitude', 'gratitude'], ['Prayer wall', 'prayer']].forEach(function (pair) {
     var sh = sheet(pair[0]), ticked = {}, prayer = pair[1] === 'prayer', width = TABS[pair[0]].length;
@@ -115,7 +130,7 @@ function refreshPosts() {
     });
     clearBody(sh);
     var rows = posts.filter(function (p) { return p.kind === pair[1]; }).map(function (p) {
-      var row = [ticked[p.id] === true, fmt(p.created_at), (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
+      var row = [ticked[p.id] === true, fmt(p.created_at), ((p.author && p.author.name) || '?') + (team[p.user_id] ? ' (team)' : ''), p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
       if (prayer) row.push(p.extra_prayers || 0);
       return row;
     });
@@ -124,11 +139,57 @@ function refreshPosts() {
     if (prayer) sh.getRange(1, 8, Math.max(rows.length + 1, 2), 1).setBackground('#efe6f7');
   });
   try { refreshVerseHearts(); } catch (e) { console.log('verse hearts: ' + e.message); }
+  try { refreshReports(); } catch (e) { console.log('reports: ' + e.message); }
+}
+// ---------- reports from members ----------
+var REASONS = { unkind: 'Unkind or offensive', spam: 'Spam or advertising', offtopic: 'Not about gratitude or prayer', danger: 'Someone may be in danger', other: 'Something else' };
+function refreshReports() {
+  var sh = sheet('Reports'), width = TABS['Reports'].length, del = {}, dis = {};
+  sh.getRange(1, 1, 1, width).setValues([TABS['Reports']]).setFontWeight('bold');
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues().forEach(function (r) {
+    if (r[0] === true) del[r[6]] = true;
+    if (r[10] === true) dis[r[11]] = true;
+  });
+  var rows = api('get', 'reports?select=id,created_at,reason,note,post_id,post:posts(kind,text,anon,author:profiles!posts_user_id_fkey(name)),reporter:profiles!reports_reporter_fk(name)&dismissed=eq.false&order=created_at.desc&limit=500');
+  clearBody(sh);
+  var out = rows.map(function (r) {
+    var p = r.post || {};
+    return [del[r.post_id] === true, fmt(r.created_at), REASONS[r.reason] || r.reason, r.note || '', p.kind === 'prayer' ? 'Prayer wall' : 'Gratitude', p.text || '', r.post_id,
+      (p.author && p.author.name) || '?', p.anon ? 'Anonymous' : 'Name', (r.reporter && r.reporter.name) || '?', dis[r.id] === true, r.id];
+  });
+  if (out.length) {
+    sh.getRange(2, 1, out.length, width).setValues(out);
+    sh.getRange(2, 1, out.length, 1).insertCheckboxes(); sh.getRange(2, 11, out.length, 1).insertCheckboxes();
+  }
+  sh.getRange('F:F').setWrap(true); sh.setColumnWidth(6, 320);
+}
+function dismissTicked() {
+  var ui = SpreadsheetApp.getUi(), sh = sheet('Reports'), ids = [];
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 12).getValues().forEach(function (r) { if (r[10] === true && r[11]) ids.push(r[11]); });
+  if (!ids.length) { ui.alert('Tick "Dismiss?" next to the reports that need no action first.'); return; }
+  api('patch', 'reports?id=in.(' + ids.join(',') + ')', { dismissed: true });
+  refreshReports(); ui.alert(ids.length + ' report(s) dismissed. The posts stay in the app.');
+}
+// Emails you when members report posts (checked every 10 minutes).
+function checkNewReports() {
+  var props = PropertiesService.getScriptProperties(), last = Number(props.getProperty('LAST_REPORT') || 0);
+  var rows = api('get', 'reports?select=id,reason,note,post:posts(kind,text)&id=gt.' + last + '&order=id.asc');
+  if (!rows.length) return;
+  props.setProperty('LAST_REPORT', String(rows[rows.length - 1].id));
+  var body = rows.map(function (r) { var p = r.post || {};
+    return (REASONS[r.reason] || r.reason) + (r.note ? ': ' + r.note : '') + '\n' + (p.kind === 'prayer' ? 'Prayer wall' : 'Gratitude') + ': "' + (p.text || '') + '"'; }).join('\n\n');
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), rows.length + ' post' + (rows.length > 1 ? 's' : '') + ' reported in the Gratitude app',
+    body + '\n\nSee the Reports tab: ' + SpreadsheetApp.getActive().getUrl());
 }
 // Sends a Team prayers number to the app as soon as it is typed (no refresh needed).
 function onTeamPrayerEdit(e) {
   if (!e || !e.range) return;
   var sh = e.range.getSheet();
+  if (sh.getName() === 'Team profiles' && e.range.getLastRow() >= 2) { saveTeamProfiles(true); return; }
+  if (sh.getName() === 'Team posts' && e.range.getLastRow() >= 2) {
+    if (e.range.getColumn() <= 6 && e.range.getLastColumn() >= 4) updateTeamPosts(Math.max(2, e.range.getRow()), e.range.getLastRow());
+    sendTeamPosts(true); return;
+  }
   if (sh.getName() === 'Verse hearts' && e.range.getColumn() <= 4 && e.range.getLastColumn() >= 4 && e.range.getLastRow() >= 2) {
     var f = Math.max(2, e.range.getRow());
     sh.getRange(f, 1, e.range.getLastRow() - f + 1, 4).getValues().forEach(function (r) {
@@ -171,9 +232,9 @@ function refreshVerseHearts() {
 }
 function deleteTicked() {
   var ui = SpreadsheetApp.getUi(), ids = [];
-  ['Gratitude', 'Prayer wall'].forEach(function (n) {
+  ['Gratitude', 'Prayer wall', 'Reports'].forEach(function (n) {
     var sh = sheet(n); if (sh.getLastRow() < 2) return;
-    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) { if (r[0] === true && r[6]) ids.push(r[6]); });
+    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) { if (r[0] === true && r[6] && ids.indexOf(r[6]) < 0) ids.push(r[6]); });
   });
   if (!ids.length) { ui.alert('Tick the "Delete?" box next to the posts you want to remove first.'); return; }
   if (ui.alert('Delete ' + ids.length + ' post(s) from the app for everyone?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
@@ -183,8 +244,11 @@ function deleteTicked() {
 
 // ---------- personal prayer ----------
 function syncPersonal() {
+  try { sendTeamPosts(true); } catch (e) { console.log('team posts: ' + e.message); }
   try { refreshPosts(); } catch (e) { console.log('refreshPosts: ' + e.message); }
   try { refreshMembers(); } catch (e) { console.log('refreshMembers: ' + e.message); }
+  try { checkNewReports(); } catch (e) { console.log('reports email: ' + e.message); }
+  try { tidyPersonal(); } catch (e) { console.log('tidy personal: ' + e.message); }
   var sh = sheet('Personal prayer'), props = PropertiesService.getScriptProperties();
   var last = Number(props.getProperty('LAST_PERSONAL') || 0);
   var rows = api('get', 'personal_prayers?select=*&id=gt.' + last + '&order=id.asc');
@@ -200,6 +264,16 @@ function syncPersonal() {
   var body = rows.map(function (r) { return r.name + ' (' + r.best_time + ')\n' + r.message + '\nWhatsApp: https://wa.me/' + String(r.whatsapp).replace(/[^0-9]/g, ''); }).join('\n\n');
   MailApp.sendEmail(Session.getEffectiveUser().getEmail(), rows.length + ' new personal prayer request' + (rows.length > 1 ? 's' : ''),
     body + '\n\nOpen the admin Sheet: ' + SpreadsheetApp.getActive().getUrl());
+}
+// When a member deletes their account, their open requests leave the app; remove them from this tab too.
+function tidyPersonal() {
+  var sh = sheet('Personal prayer'); if (sh.getLastRow() < 2) return;
+  var live = {}; api('get', 'personal_prayers?select=id').forEach(function (r) { live[r.id] = true; });
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues();
+  for (var i = vals.length - 1; i >= 0; i--) {
+    var r = vals[i]; if (!r[6] || r[3] === 'closed' || live[r[6]]) continue;
+    sh.deleteRow(i + 2);
+  }
 }
 function closeDone() {
   var ui = SpreadsheetApp.getUi(), sh = sheet('Personal prayer'); if (sh.getLastRow() < 2) return;
@@ -232,7 +306,7 @@ function uploadVerses() {
 // ---------- daily ----------
 function daily() {
   refreshPosts(); refreshMembers();
-  var members = api('get', 'profiles?select=id&deactivated=eq.false').length;
+  var members = api('post', 'rpc/admin_members', {}).filter(function (r) { return !r.deactivated; }).length;
   var monthStart = encodeURIComponent(Utilities.formatDate(new Date(), tz(), "yyyy-MM-01'T'00:00:00XXX"));
   var grat = api('get', 'posts?select=id&kind=eq.gratitude&created_at=gte.' + monthStart).length;
   var dayAgo = new Date(Date.now() - 864e5).toISOString();
@@ -321,4 +395,171 @@ function publishAnnouncements() {
   api('delete', 'announcements?id=not.in.(' + (keep.length ? keep.join(',') : '0') + ')');
   var live = out.filter(function (o) { return o.active; }).length;
   ui.alert('Announcements published. ' + live + ' showing in the app. Members see them the next time they open it.');
+}
+
+// ---------- team profiles and team posts ----------
+// Team profiles are real profiles in the app (so they look like everyone else), each with its own
+// login that nobody knows and that is blocked, so nobody can ever sign in, like or pray with them.
+var FIGS = ['Noah', 'Moses', 'David', 'Daniel', 'Peter', 'Paul', 'Sarah', 'Miriam', 'Deborah', 'Ruth', 'Esther', 'Mary'];
+var TEAM_DEFAULTS = [['Grace', 'Ruth'], ['Samuel', 'David'], ['Hannah', 'Miriam'], ['Joseph', 'Noah'], ['Lucía', 'Esther'],
+  ['Elijah', 'Moses'], ['Naomi', 'Sarah'], ['Gabriel', 'Peter'], ['Rebecca', 'Mary'], ['Daniel', 'Daniel']];
+var TEXT_LIMIT = 280; // same limit as the app
+var POST_ROWS = 300;
+
+function authApi(method, path, body) {
+  var p = PropertiesService.getScriptProperties(), key = p.getProperty('KEY'), url = p.getProperty('URL');
+  if (!key || !url) throw new Error('Not connected yet. Choose "1. Connect to the app" first.');
+  var headers = { apikey: key };
+  if (key.indexOf('sb_') !== 0) headers.Authorization = 'Bearer ' + key; // legacy service_role key
+  var opt = { method: method, headers: headers, muteHttpExceptions: true, contentType: 'application/json' };
+  if (body !== undefined) opt.payload = JSON.stringify(body);
+  var r = UrlFetchApp.fetch(url + '/auth/v1/' + path, opt), code = r.getResponseCode(), text = r.getContentText();
+  if (code >= 300) { var err = new Error('The app answered ' + code + ': ' + text.slice(0, 300)); err.code = code; err.body = text; throw err; }
+  return text ? JSON.parse(text) : null;
+}
+// { profile id: true } for every team profile (empty if team-profiles.sql has not been run yet).
+function teamIds() {
+  var out = {};
+  try { api('get', 'team_profiles?select=id').forEach(function (t) { out[t.id] = true; }); } catch (e) { console.log('team ids: ' + e.message); }
+  return out;
+}
+function teamSheets() {
+  var ss = SpreadsheetApp.getActive(), isNew = !ss.getSheetByName('Team profiles');
+  var tp = sheet('Team profiles');
+  if (isNew || tp.getLastRow() < 2) {
+    tp.getRange(2, 1, 10, 5).setValues(TEAM_DEFAULTS.map(function (d, i) { return [i + 1, d[0], d[1], false, 'Not created yet. Change the name if you like, then tick Active?']; }));
+  }
+  tp.getRange(2, 3, 10, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(FIGS, true).setAllowInvalid(false).build());
+  tp.getRange(2, 4, 10, 1).insertCheckboxes();
+  tp.getRange(2, 1, 10, 1).setFontColor('#888888');
+  tp.setColumnWidth(2, 200); tp.setColumnWidth(5, 380);
+  var ps = sheet('Team posts');
+  ps.getRange(1, 1, 1, TABS['Team posts'].length).setValues([TABS['Team posts']]).setFontWeight('bold');
+  ps.getRange(2, 1, POST_ROWS, 1).insertCheckboxes();
+  ps.getRange(2, 6, POST_ROWS, 1).insertCheckboxes();
+  ps.getRange(2, 3, POST_ROWS, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Gratitude', 'Prayer'], true).setAllowInvalid(false).build());
+  ps.getRange(2, 5, POST_ROWS, 1).setFormulas(Array.apply(null, Array(POST_ROWS)).map(function (_, i) { var r = i + 2; return ['=IF(D' + r + '="","",LEN(TRIM(D' + r + '))&" / ' + TEXT_LIMIT + '")']; }));
+  ps.setColumnWidth(4, 380); ps.getRange('D:D').setWrap(true); ps.setColumnWidth(7, 260);
+  teamDropdown();
+}
+// The Team profile dropdown in Team posts lists the active team names.
+function teamDropdown() {
+  var names = teamRows().filter(function (r) { return r.active && r.name; }).map(function (r) { return r.name; });
+  var rule = names.length ? SpreadsheetApp.newDataValidation().requireValueInList(names, true).setAllowInvalid(true).build() : null;
+  sheet('Team posts').getRange(2, 2, POST_ROWS, 1).setDataValidation(rule);
+}
+function teamRows() {
+  var sh = sheet('Team profiles'); if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, Math.min(10, sh.getLastRow() - 1), 4).getValues().map(function (r, i) {
+    return { row: i + 2, slot: i + 1, name: String(r[1]).trim(), fig: FIGS.indexOf(String(r[2]).trim()), active: r[3] === true };
+  });
+}
+function withLock(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('The Sheet is busy. Please try again in a minute.');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+// Creates the login for a team profile (once). Returns its profile id.
+function createTeamLogin(slot, name) {
+  var email = 'team-' + slot + '@gratitude-team.invalid', id;
+  try {
+    id = authApi('post', 'admin/users', { email: email, password: Utilities.getUuid() + Utilities.getUuid(), email_confirm: true,
+      user_metadata: { name: name }, ban_duration: '876000h' }).id;
+  } catch (e) {
+    if (e.code !== 422) throw e; // already made on an earlier try: find it
+    for (var page = 1; !id && page < 50; page++) {
+      var res = authApi('get', 'admin/users?page=' + page + '&per_page=200'), users = (res && res.users) || [];
+      users.forEach(function (u) { if (String(u.email).toLowerCase() === email) id = u.id; });
+      if (users.length < 200) break;
+    }
+    if (!id) throw e;
+  }
+  authApi('put', 'admin/users/' + id, { ban_duration: '876000h' }); // nobody can ever sign in
+  api('post', 'team_profiles?on_conflict=slot', { id: id, slot: slot }, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+  return id;
+}
+function saveTeamProfiles(silent) {
+  if (!SpreadsheetApp.getActive().getSheetByName('Team profiles')) {
+    teamSheets();
+    if (!silent) SpreadsheetApp.getUi().alert('Two new tabs were added: Team profiles and Team posts.\n\nIn Team profiles, change the names if you like, pick avatars, then tick Active? to create each profile.');
+    return;
+  }
+  var msg = withLock(function () {
+    var sh = sheet('Team profiles'), rows = teamRows(), bySlot = {}, made = 0, saved = 0, problems = 0;
+    api('get', 'team_profiles?select=id,slot').forEach(function (t) { bySlot[t.slot] = t.id; });
+    var seen = {};
+    rows.forEach(function (r) {
+      var status;
+      if (!r.name) status = 'Please type a name.';
+      else if (r.name.length > 30) status = 'The name is too long (' + r.name.length + ' of 30 letters).';
+      else if (seen[r.name.toLowerCase()]) status = 'Another team profile already has this name. Please choose a different one.';
+      else if (r.fig < 0) status = 'Please pick an avatar from the list.';
+      if (r.name) seen[r.name.toLowerCase()] = true;
+      if (status) { problems++; sh.getRange(r.row, 5).setValue(status); return; }
+      if (!bySlot[r.slot] && !r.active) { sh.getRange(r.row, 5).setValue('Not created yet. Tick Active? to create it.'); return; }
+      try {
+        if (!bySlot[r.slot]) { bySlot[r.slot] = createTeamLogin(r.slot, r.name); made++; }
+        api('patch', 'profiles?id=eq.' + bySlot[r.slot], { name: r.name, fig: r.fig, photo: null, onboarded: true, deactivated: !r.active });
+        saved++;
+        sh.getRange(r.row, 5).setValue(r.active ? 'Live in the app. Saved ' + Utilities.formatDate(new Date(), tz(), 'd MMM HH:mm') : 'Hidden: this profile and its posts are hidden from members.');
+      } catch (e) { problems++; sh.getRange(r.row, 5).setValue('Could not save: ' + e.message); }
+    });
+    teamDropdown();
+    return saved + ' team profile(s) saved' + (made ? ', ' + made + ' new' : '') + (problems ? '. Please check the Status column.' : '.');
+  });
+  if (silent) SpreadsheetApp.getActive().toast(msg, 'Gratitude admin', 4); else SpreadsheetApp.getUi().alert(msg);
+}
+function sendTeamPostsMenu() { sendTeamPosts(false); }
+// Sends every ticked team post that has not gone yet.
+function sendTeamPosts(silent) {
+  var ss = SpreadsheetApp.getActive();
+  if (!ss.getSheetByName('Team posts')) return;
+  var msg = withLock(function () {
+    var sh = sheet('Team posts'); if (sh.getLastRow() < 2) return '';
+    var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues(), ids = null, sent = 0, problems = 0;
+    vals.forEach(function (r, i) {
+      if (r[0] !== true || r[8] !== '') return;
+      var row = i + 2, name = String(r[1]).trim(), type = String(r[2]).trim(), text = String(r[3]).trim();
+      var fail = function (m) { problems++; sh.getRange(row, 1).setValue(false); sh.getRange(row, 7).setValue(m); };
+      if (!name) return fail('Please choose a team profile, then tick Post? again.');
+      if (type !== 'Gratitude' && type !== 'Prayer') return fail('Please choose Gratitude or Prayer, then tick Post? again.');
+      if (!text) return fail('Please type the text, then tick Post? again.');
+      if (text.length > TEXT_LIMIT) return fail('Too long: ' + text.length + ' of ' + TEXT_LIMIT + ' characters. Please shorten it, then tick Post? again.');
+      if (!ids) { ids = {}; var tb = {}; api('get', 'team_profiles?select=id,slot').forEach(function (t) { tb[t.slot] = t.id; });
+        teamRows().forEach(function (t) { if (t.active && tb[t.slot] && t.name) ids[t.name.toLowerCase()] = tb[t.slot]; }); }
+      var uid = ids[name.toLowerCase()];
+      if (!uid) return fail('"' + name + '" is not an active team profile. Check the Team profiles tab, then tick Post? again.');
+      try {
+        var p = api('post', 'posts', { kind: type === 'Prayer' ? 'prayer' : 'gratitude', user_id: uid, anon: r[5] === true, text: text }, { Prefer: 'return=representation' })[0];
+        sh.getRange(row, 7, 1, 3).setValues([['Posted ✓ (members see it next time they open the app)', fmt(p.created_at), p.id]]);
+        sent++;
+      } catch (e) {
+        fail(/a lot today/.test(e.message) ? 'This profile has posted 20 times today. Please try tomorrow or use another profile.' : 'Could not post: ' + e.message);
+      }
+    });
+    return sent || problems ? sent + ' team post(s) sent to the app' + (problems ? '. Please check the Status column.' : '.') : '';
+  });
+  if (silent) { if (msg) ss.toast(msg, 'Gratitude admin', 4); }
+  else SpreadsheetApp.getUi().alert(msg || 'Tick Post? next to the team posts you want to send first.');
+}
+// Text or Anonymous? changed on a row that was already sent: update that post in the app
+// (it keeps its time and its prayed count).
+function updateTeamPosts(first, last) {
+  var msg = withLock(function () {
+    var sh = sheet('Team posts'); last = Math.min(last, sh.getLastRow()); if (last < first) return '';
+    var done = 0, problems = 0;
+    sh.getRange(first, 1, last - first + 1, 9).getValues().forEach(function (r, i) {
+      if (r[8] === '' || !r[8]) return;
+      var row = first + i, text = String(r[3]).trim();
+      if (!text) { problems++; sh.getRange(row, 7).setValue('The text is empty, so the post in the app was not changed. To remove it, use Delete? in the ' + (String(r[2]) === 'Prayer' ? 'Prayer wall' : 'Gratitude') + ' tab.'); return; }
+      if (text.length > TEXT_LIMIT) { problems++; sh.getRange(row, 7).setValue('Too long: ' + text.length + ' of ' + TEXT_LIMIT + ' characters, so the post in the app was not changed. Please shorten it.'); return; }
+      try {
+        var res = api('patch', 'posts?id=eq.' + r[8], { text: text, anon: r[5] === true }, { Prefer: 'return=representation' });
+        if (!res || !res.length) { problems++; sh.getRange(row, 7).setValue('This post is no longer in the app (deleted or expired).'); return; }
+        done++; sh.getRange(row, 7).setValue('Updated ✓ ' + Utilities.formatDate(new Date(), tz(), 'd MMM HH:mm') + ' (members see it next time they open the app)');
+      } catch (e) { problems++; sh.getRange(row, 7).setValue('Could not update: ' + e.message); }
+    });
+    return done || problems ? done + ' team post(s) updated in the app' + (problems ? '. Please check the Status column.' : '.') : '';
+  });
+  if (msg) SpreadsheetApp.getActive().toast(msg, 'Gratitude admin', 4);
 }

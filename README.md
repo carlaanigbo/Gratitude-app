@@ -18,6 +18,8 @@ It is an installable web app (PWA) that runs on any phone. Store apps come later
 - `supabase/setup.sql` – run once in Supabase > SQL Editor (tables, security rules, 366 daily verses)
 - `admin/Code.gs` – paste into the admin Google Sheet's Apps Script
 - `sw.js`, `manifest.webmanifest`, `icons/` – make the app installable and work offline
+- `privacy.html`, `terms.html`, `delete-account.html` (+ `legal.css`, `legal.js`) – privacy policy, community guidelines and the web page to delete an account (English, Spanish, French). Set `contactEmail` in `config.js` to show a contact address on them.
+- `supabase/play-store.sql` – report a post, hide a member's posts, delete my account (needed for Google Play)
 
 ## Supabase settings
 
