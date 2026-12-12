@@ -249,6 +249,7 @@ add('Saved to your account', 'Guardado en tu cuenta', 'Enregistré sur ton compt
 add('Not saved yet. Check your connection.', 'Aún no se ha guardado. Revisa tu conexión.', 'Pas encore enregistré. Vérifie ta connexion.');
 add('Remove sticker', 'Quitar pegatina', 'Retirer l’autocollant');
 add('Tap a sticker to add it, drag to move', 'Toca una pegatina para añadirla y arrástrala para moverla', 'Touche un autocollant pour l’ajouter, fais-le glisser pour le déplacer');
+add('Tap a sticker on the page, then drag it to move', 'Toca una pegatina en la página y luego arrástrala para moverla', 'Touche un autocollant sur la page, puis fais-le glisser pour le déplacer');
 add('Sticker', 'Pegatina', 'Autocollant');
 add('Previous month', 'Mes anterior', 'Mois précédent');
 add('Next month', 'Mes siguiente', 'Mois suivant');
