@@ -1,6 +1,6 @@
 // Keeps the app shell on the phone so it opens instantly and works offline.
 // Bump VERSION whenever you change any file so phones pick up the new version.
-const VERSION = 'gratitude-v27';
+const VERSION = 'gratitude-v28';
 const PREFIX = 'gratitude-v'; // only tidy up this app's own caches
 const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'vendor/supabase.js', 'js/app.js', 'js/content.js', 'js/sound.js', 'js/i18n.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

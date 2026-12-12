@@ -407,7 +407,7 @@ async function pageView(k){
   <div class="duo"><button class="btn soft" data-jshare>${ic('share')} ${tr('Share via…')}</button><button class="btn soft" data-export>${ic('book')} ${tr('Export journal')}</button></div>
   <div class="row" style="justify-content:space-between;margin-top:10px"><span class="small" id="saved">${tr(e.dirty?'Not saved yet. Check your connection.':'Saved to your account')}</span>${jSel>-1?`<button class="btn soft" data-unstk>${tr('Remove sticker')}</button>`:`<span class="small">${tr('Tap a sticker to add it, drag to move')}</span>`}</div>
   <div class="stkbar">${STK.map(([s])=>`<button data-stk="${s}" aria-label="${tr('Sticker')}">${stkSVG(s)}</button>`).join('')}${WORDS.map(w=>`<button class="w" data-stkw="${esc(wordName(w))}">${esc(wordName(w))}</button>`).join('')}</div>`;
-  const ta = $('#jt'); ta.oninput = () => { e.text = ta.value.slice(0, 20000); queueSave(k); };
+  const ta = $('#jt'), grow = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }; grow(); ta.oninput = () => { e.text = ta.value.slice(0, 20000); grow(); queueSave(k); };
   dragStickers(k); if (!jList && !jPrefetch) prefetchJournal();
 }
 function dragStickers(k){
