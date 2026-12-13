@@ -97,7 +97,7 @@ language sql stable security definer set search_path = public as $$
     and not exists (select 1 from public.reports x where x.reporter = auth.uid() and x.post_id = p.id)
     and case p_kind
           when 'prayer' then p.created_at > now() - interval '90 days'
-          else p.created_at >= (date_trunc('month', now() at time zone public.app_tz()) at time zone public.app_tz())
+          else true  -- gratitude posts stay until the team deletes them in the Sheet
         end
   order by p.created_at desc
   limit 1000

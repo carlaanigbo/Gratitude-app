@@ -240,7 +240,7 @@ function renderOb(){
   }
   if (ob.step === 5){
     a.innerHTML = `<section class="ob">${st}<h2>${tr('Our community')}</h2><p>${tr('A few things to know about how sharing works here.')}</p>
-    <div class="rules"><div class="rule"><span class="ri">${ic('heart')}</span><div><b>${tr('Gratitude for the month')}</b><p>${tr('The gratitude feed starts fresh on the 1st of each month.')}</p></div></div><div class="rule"><span class="ri">${ic('hands')}</span><div><b>${tr('Prayers for 90 days')}</b><p>${tr('Prayer requests stay on the wall for 90 days, then disappear.')}</p></div></div><div class="rule"><span class="ri">${ic('lock')}</span><div><b>${tr('Your journal is yours')}</b><p>${tr('Only you can ever see your Journal.')}</p></div></div></div>
+    <div class="rules"><div class="rule"><span class="ri">${ic('heart')}</span><div><b>${tr('Gratitude that stays')}</b><p>${tr('Your thanks stay on the Gratitude wall for everyone to see.')}</p></div></div><div class="rule"><span class="ri">${ic('hands')}</span><div><b>${tr('Prayers for 90 days')}</b><p>${tr('Prayer requests stay on the wall for 90 days, then disappear.')}</p></div></div><div class="rule"><span class="ri">${ic('lock')}</span><div><b>${tr('Your journal is yours')}</b><p>${tr('Only you can ever see your Journal.')}</p></div></div></div>
     <label class="check"><input type="checkbox" id="ok" ${ob.ok?'checked':''}>${tr('I accept the community rules, terms and privacy policy.')}</label>
     <p class="small" style="margin:0 0 0 34px"><a href="${legal('terms')}" target="_blank" rel="noopener">${tr('Community guidelines and terms')}</a> · <a href="${legal('privacy')}" target="_blank" rel="noopener">${tr('Privacy policy')}</a></p>
     ${ob.err?`<p class="err" role="alert">${esc(ob.err)}</p>${ob.signedIn?`<button class="linkbtn" data-signout style="align-self:flex-start">${tr('Sign out and start again')}</button>`:''}`:''}
@@ -402,7 +402,7 @@ function VL(v){ if (!v) return null; const l = getLang();
   if (l !== 'en' && v['text_'+l]) return { text:v['text_'+l], reference:v['reference_'+l] || refFor(v.reference), reflection:v['reflection_'+l] || '', bible:BIBLE[l] };
   return { text:v.text, reference:v.reference, reflection:v.reflection, bible:BIBLE.en }; }
 async function renderHome(){
-  const t = today(), v = VL(S.verse), nextFirst = new Date(t.d.getFullYear(), t.d.getMonth()+1, 1);
+  const t = today(), v = VL(S.verse);
   const qcls = v && v.text.length > 260 ? 'xlong' : v && v.text.length > 150 ? 'long' : '';
   const feed = S.feeds.gratitude;
   $('#main').innerHTML = `<div class="hero">${scene(S.profile.theme)}<div class="in"><small>${tr('Theme of the month · {month}', { month:t.month })}</small><h1>${t.theme}</h1></div></div>
@@ -410,8 +410,8 @@ async function renderHome(){
   <div class="ref">${tr('Verse for {date}', { date:dayMonth(t.d) })}${v?' · '+esc(v.reference):''}</div>
   ${v?`<q class="serif ${qcls}" lang="${getLang()}">${esc(v.text)}</q><div class="note">${esc(v.reflection)}</div>`:`<q class="serif">${tr('Loading today’s verse…')}</q>`}
   <div class="vacts"><button class="btn soft" data-share>${ic('share')} ${tr('Share')}</button><button class="btn soft" data-journal>${ic('book')} ${tr('Journal')}</button>${heartBtn()}</div></section>
-  <div class="sec"><h2>${tr('Gratitude wall')}</h2><span>${tr('Clears on {date}', { date:dayMonth(nextFirst) })}</span></div>
-  <div id="feed">${feed===null?`<p class="empty">${tr('Loading…')}</p>`:feed.length?feed.map(p=>postHTML(p,'gratitude')).join(''):`<p class="empty">${tr('Be the first to give thanks this month. Tap “Give thanks” below.')}</p>`}</div>
+  <div class="sec"><h2>${tr('Gratitude wall')}</h2></div>
+  <div id="feed">${feed===null?`<p class="empty">${tr('Loading…')}</p>`:feed.length?feed.map(p=>postHTML(p,'gratitude')).join(''):`<p class="empty">${tr('Be the first to give thanks. Tap “Give thanks” below.')}</p>`}</div>
   <p class="small" style="text-align:center;margin-top:18px">${tr('Scripture: {bible} (public domain)', { bible:(v||{}).bible || BIBLE[getLang()] })}</p>`;
   if (!v) loadVerse().then(() => { if (S.tab==='home' && S.verse) renderHome(); });
   loadHearts();
@@ -726,7 +726,7 @@ document.addEventListener('click', async e => {
   else if (d.setfig !== undefined){ if (await saveProfile({ fig:+d.setfig, photo:null })){ closeSheet(); render(); toast('Picture updated'); } }
   else if (d.export !== undefined) exportJournal();
   else if (d.install !== undefined) install();
-  else if (d.about !== undefined) openSheet(`<h3>${tr('About')}</h3><p>${tr('A daily place for gratitude, Scripture and shared prayer.')}</p><p><b>${tr('Community rules.')}</b> ${tr('Be kind and keep posts about gratitude and prayer. The gratitude feed starts fresh on the 1st of each month and prayer requests last 90 days. Our team removes posts that are unkind or unsafe.')}</p><p><b>${tr('Your privacy.')}</b> ${tr('Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.')}</p><p class="small">${tr('Scripture quotations are from the {bible}, which is in the public domain. Ambience sounds are generated by your phone.', { bible:BIBLE[getLang()] })}</p><p class="small"><a href="${legal('terms')}" target="_blank" rel="noopener">${tr('Community guidelines and terms')}</a> · <a href="${legal('privacy')}" target="_blank" rel="noopener">${tr('Privacy policy')}</a></p><button class="btn" data-close style="width:100%">${tr('Close')}</button>`);
+  else if (d.about !== undefined) openSheet(`<h3>${tr('About')}</h3><p>${tr('A daily place for gratitude, Scripture and shared prayer.')}</p><p><b>${tr('Community rules.')}</b> ${tr('Be kind and keep posts about gratitude and prayer. Gratitude posts stay on the wall and prayer requests last 90 days. Our team removes posts that are unkind or unsafe.')}</p><p><b>${tr('Your privacy.')}</b> ${tr('Your Journal is private and kept for good: only you can read it. Anonymous posts hide your name and picture from other members. Your WhatsApp number is only used to answer your personal prayer request and is deleted once it is closed.')}</p><p class="small">${tr('Scripture quotations are from the {bible}, which is in the public domain. Ambience sounds are generated by your phone.', { bible:BIBLE[getLang()] })}</p><p class="small"><a href="${legal('terms')}" target="_blank" rel="noopener">${tr('Community guidelines and terms')}</a> · <a href="${legal('privacy')}" target="_blank" rel="noopener">${tr('Privacy policy')}</a></p><button class="btn" data-close style="width:100%">${tr('Close')}</button>`);
   else if (d.signout !== undefined){ Snd.stop(); closeSheet(); const ds = await deviceSub(); if (ds) await sb.rpc('remove_push_sub', { p_endpoint:ds.endpoint }); await sb.auth.signOut(); S.user = null; S.profile = null; annShown = false; ob = freshOb(); render(); }
   else if (d.deact !== undefined) openSheet(`<h3>${tr('Deactivate your profile?')}</h3><p>${tr('Your profile and posts are hidden from others. Your Journal is kept, and you can come back any time.')}</p><div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" data-dodeact style="flex:1;background:#c0392b">${tr('Deactivate')}</button></div>`);
   else if (d.dodeact !== undefined){ Snd.stop(); if (await saveProfile({ deactivated:true })){ closeSheet(); ob = freshOb(); render(); } }

@@ -19,7 +19,7 @@
  *  - Reports tab: posts that members reported (refreshed every 10 minutes, and you get an email for new ones).
  *    Tick "Delete post?" and choose "Delete ticked posts" to remove the post, or tick "Dismiss?" and choose
  *    "Dismiss ticked reports" if the post is fine. Either way the member who reported it no longer sees it.
- *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
+ *  - Settings tab: the app's time zone (for the daily verse, monthly theme and reminders). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
  *
@@ -318,7 +318,7 @@ function daily() {
 // ---------- settings ----------
 function loadSettings() {
   var rows = api('get', 'app_settings?select=key,value&order=key.asc'), sh = sheet('Settings'); clearBody(sh);
-  var notes = { timezone: 'When the gratitude feed starts fresh each month. Examples: America/Mexico_City, Europe/London, Africa/Lagos' };
+  var notes = { timezone: 'Used for the daily verse, monthly theme and reminders. Examples: America/Mexico_City, Europe/London, Africa/Lagos' };
   if (rows.length) sh.getRange(2, 1, rows.length, 3).setValues(rows.map(function (r) { return [r.key, r.value, notes[r.key] || '']; }));
   rows.forEach(function (r) { if (r.key === 'timezone') PropertiesService.getScriptProperties().setProperty('TZ', r.value); });
 }
