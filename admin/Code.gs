@@ -12,7 +12,7 @@
  *  - Members tab: everyone who has registered (name, email, dates). Refreshed every 10 minutes.
  *  - Announcements tab: banners shown at the top of the app. Fill a row, tick Show?, choose how often
  *    (Once, Once a day, Every visit), then choose "Publish announcements". Untick Show? to stop one.
- *  - Settings tab: the app's time zone (when the gratitude feed clears each month). Change it,
+ *  - Settings tab: the app's time zone (for the daily verse, monthly theme and reminders). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
  *
@@ -244,7 +244,7 @@ function daily() {
 // ---------- settings ----------
 function loadSettings() {
   var rows = api('get', 'app_settings?select=key,value&order=key.asc'), sh = sheet('Settings'); clearBody(sh);
-  var notes = { timezone: 'When the gratitude feed starts fresh each month. Examples: America/Mexico_City, Europe/London, Africa/Lagos' };
+  var notes = { timezone: 'Used for the daily verse, monthly theme and reminders. Examples: America/Mexico_City, Europe/London, Africa/Lagos' };
   if (rows.length) sh.getRange(2, 1, rows.length, 3).setValues(rows.map(function (r) { return [r.key, r.value, notes[r.key] || '']; }));
   rows.forEach(function (r) { if (r.key === 'timezone') PropertiesService.getScriptProperties().setProperty('TZ', r.value); });
 }

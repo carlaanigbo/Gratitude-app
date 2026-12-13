@@ -9,7 +9,7 @@ create table if not exists public.app_settings (
 );
 alter table public.app_settings enable row level security;
 revoke all on public.app_settings from anon, authenticated;
--- Time zone used for "the gratitude feed starts fresh on the 1st of each month".
+-- Time zone used for the daily verse, the monthly theme and reminders.
 insert into public.app_settings (key, value) values ('timezone', 'America/Mexico_City') on conflict (key) do nothing;
 create or replace function public.app_tz() returns text language sql stable security definer set search_path = public as $$
   select coalesce((select value from public.app_settings where key = 'timezone' and value in (select name from pg_timezone_names)), 'America/Mexico_City')
@@ -185,7 +185,7 @@ language sql stable security definer set search_path = public as $$
     and not pr.deactivated
     and case p_kind
           when 'prayer' then p.created_at > now() - interval '90 days'
-          else p.created_at >= (date_trunc('month', now() at time zone public.app_tz()) at time zone public.app_tz())
+          else true  -- gratitude posts stay until the team deletes them in the Sheet
         end
   order by p.created_at desc
   limit 1000
@@ -230,8 +230,7 @@ grant all on public.announcements to service_role;
 create or replace function public.cleanup_expired() returns void
 language sql security definer set search_path = public as $$
   delete from public.posts where kind = 'prayer' and created_at < now() - interval '90 days';
-  delete from public.posts where kind = 'gratitude'
-    and created_at < (date_trunc('month', now() at time zone public.app_tz()) at time zone public.app_tz());
+  -- Gratitude posts are kept: only the team deletes them, from the Sheet.
 $$;
 revoke execute on function public.cleanup_expired() from public, anon, authenticated;
 
