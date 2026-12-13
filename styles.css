@@ -197,3 +197,10 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .rseg.glass{background:#0000004d;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .rseg.glass button{color:#fff}.rseg.glass button.sel{background:#fff;color:#5e3489}
 .field .rseg{font-size:15px}
+/* Post options (report / hide a member) */
+.who .more{margin-left:auto;width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:50%;color:var(--mute);margin-right:-8px}
+.who .left~.more{margin-left:2px}
+.who .more svg{width:20px;height:20px}
+.who .more:active{background:var(--line)}
+.reasons{display:flex;flex-direction:column;gap:12px;margin:12px 0 4px}
+.set>button .row svg{width:20px;height:20px;flex:none;color:var(--acc)}

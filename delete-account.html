@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete your account · Gratitude app</title>
+<meta name="theme-color" content="#7d4aa8">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<div class="wrap">
+<header><img src="icons/icon-192.png" alt=""><b>Gratitude app</b>
+<div class="langs" role="group" aria-label="Language"><button data-l="en" lang="en" aria-label="English">EN</button><button data-l="es" lang="es" aria-label="Español">ES</button><button data-l="fr" lang="fr" aria-label="Français">FR</button></div></header>
+
+<article lang="en">
+<h1>Delete your Gratitude app account</h1>
+<p>You can delete your account and all its data here, without opening the app. In the app, the same option is in <b>Settings → Delete account</b>.</p>
+<h2>What is deleted</h2>
+<p>Straight away and for good: your sign-in, profile, picture and phone number, your gratitude posts and prayer requests, your "prayed" taps and verse hearts, your whole Journal, your daily reminder, your personal prayer requests, your reports and your hidden-members list. Copies in our team's moderation sheet disappear within about 10 minutes.</p>
+<h2>What is kept</h2>
+<p>Only emails you exchanged with our team, until we delete them, and daily counts of members and posts that contain no personal details. Want to keep your Journal? Export it first in the app (Settings → Export my journal).</p>
+<p>Forgot your password? Open the app, tap <b>I already have an account</b>, then <b>Forgot your password?</b>. Or write to us from the email address of your account at <span data-email>the contact email shown on our Google Play page</span> and we will delete it for you within 7 days.</p>
+</article>
+
+<article lang="es" hidden>
+<h1>Eliminar tu cuenta de Gratitude app</h1>
+<p>Aquí puedes eliminar tu cuenta y todos sus datos sin abrir la app. En la app, la misma opción está en <b>Ajustes → Eliminar cuenta</b>.</p>
+<h2>Qué se elimina</h2>
+<p>Al momento y para siempre: tu acceso, perfil, imagen y teléfono, tus publicaciones de gratitud y peticiones de oración, tus "oré" y corazones, todo tu Diario, tu recordatorio diario, tus peticiones de oración personal, tus reportes y tu lista de miembros ocultos. Las copias en la hoja de moderación de nuestro equipo desaparecen en unos 10 minutos.</p>
+<h2>Qué se conserva</h2>
+<p>Solo los correos que hayas intercambiado con nuestro equipo, hasta que los borremos, y recuentos diarios de miembros y publicaciones sin datos personales. ¿Quieres conservar tu Diario? Expórtalo antes desde la app (Ajustes → Exportar mi diario).</p>
+<p>¿Olvidaste tu contraseña? Abre la app, toca <b>Ya tengo una cuenta</b> y luego <b>¿Olvidaste tu contraseña?</b>. O escríbenos desde el correo de tu cuenta a <span data-email>el correo de contacto que aparece en nuestra página de Google Play</span> y la eliminaremos en un plazo de 7 días.</p>
+</article>
+
+<article lang="fr" hidden>
+<h1>Supprimer ton compte Gratitude app</h1>
+<p>Tu peux supprimer ici ton compte et toutes ses données, sans ouvrir l’application. Dans l’application, la même option se trouve dans <b>Réglages → Supprimer le compte</b>.</p>
+<h2>Ce qui est supprimé</h2>
+<p>Immédiatement et définitivement : ta connexion, ton profil, ton image et ton téléphone, tes publications de gratitude et demandes de prière, tes « j’ai prié » et cœurs, tout ton Journal, ton rappel quotidien, tes demandes de prière personnelle, tes signalements et ta liste de membres masqués. Les copies dans la feuille de modération de notre équipe disparaissent en 10 minutes environ.</p>
+<h2>Ce qui est conservé</h2>
+<p>Seulement les e-mails échangés avec notre équipe, jusqu’à ce que nous les supprimions, et des décomptes quotidiens de membres et de publications sans donnée personnelle. Tu veux garder ton Journal ? Exporte-le d’abord dans l’application (Réglages → Exporter mon journal).</p>
+<p>Mot de passe oublié ? Ouvre l’application, touche <b>J’ai déjà un compte</b>, puis <b>Mot de passe oublié ?</b>. Ou écris-nous depuis l’adresse e-mail de ton compte à <span data-email>l’adresse e-mail de contact indiquée sur notre page Google Play</span> et nous le supprimerons sous 7 jours.</p>
+</article>
+
+<div class="box" id="delbox" aria-live="polite"></div>
+
+<footer></footer>
+</div>
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="legal.js"></script>
+<script>
+(function () {
+  var T = {
+    en: { h: 'Delete my account', email: 'Email', pw: 'Password', next: 'Continue', wait: 'Please wait…', sure: 'Delete the account for {email}? This can’t be undone.', del: 'Delete my account for good', cancel: 'Cancel', done: 'Your account has been deleted. Thank you for the gratitude you shared. God bless you.', bad: 'That email and password do not match. Please try again.', off: 'You seem to be offline. Please check your connection.', fail: 'Something went wrong: ' },
+    es: { h: 'Eliminar mi cuenta', email: 'Correo electrónico', pw: 'Contraseña', next: 'Continuar', wait: 'Un momento…', sure: '¿Eliminar la cuenta de {email}? No se puede deshacer.', del: 'Eliminar mi cuenta para siempre', cancel: 'Cancelar', done: 'Tu cuenta ha sido eliminada. Gracias por la gratitud que compartiste. Dios te bendiga.', bad: 'El correo y la contraseña no coinciden. Inténtalo de nuevo.', off: 'Parece que no tienes conexión. Revisa tu conexión.', fail: 'Algo salió mal: ' },
+    fr: { h: 'Supprimer mon compte', email: 'E-mail', pw: 'Mot de passe', next: 'Continuer', wait: 'Un instant…', sure: 'Supprimer le compte de {email} ? C’est irréversible.', del: 'Supprimer définitivement mon compte', cancel: 'Annuler', done: 'Ton compte a été supprimé. Merci pour la gratitude que tu as partagée. Que Dieu te bénisse.', bad: 'L’e-mail et le mot de passe ne correspondent pas. Réessaie.', off: 'Tu sembles hors ligne. Vérifie ta connexion.', fail: 'Une erreur s’est produite : ' }
+  };
+  var C = window.APP_CONFIG || {}, box = document.getElementById('delbox'), state = 'form', who = '';
+  var sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  function t() { return T[window.LEGAL_LANG] || T.en; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function msg(e) { var m = (e && e.message) || String(e); if (/Invalid login/i.test(m)) return t().bad; if (/fetch|network|Load failed/i.test(m)) return t().off; return t().fail + m; }
+  function draw() {
+    var x = t();
+    if (state === 'done') { box.innerHTML = '<p><b>' + x.done + '</b></p>'; return; }
+    if (state === 'confirm') {
+      box.innerHTML = '<h2 style="margin-top:0">' + x.h + '</h2><p>' + x.sure.replace('{email}', '<b>' + esc(who) + '</b>') + '</p><p class="err" id="derr" role="alert"></p><button class="btn red" id="dgo">' + x.del + '</button> <button class="btn ghost" id="dno">' + x.cancel + '</button>';
+      document.getElementById('dno').onclick = function () { sb.auth.signOut({ scope: 'local' }); state = 'form'; draw(); };
+      document.getElementById('dgo').onclick = async function () {
+        var b = this; b.disabled = true; b.textContent = t().wait;
+        var r = await sb.rpc('delete_my_account');
+        if (r.error) { b.disabled = false; b.textContent = t().del; document.getElementById('derr').textContent = msg(r.error); return; }
+        await sb.auth.signOut({ scope: 'local' }).catch(function () {}); state = 'done'; draw();
+      };
+      return;
+    }
+    box.innerHTML = '<h2 style="margin-top:0">' + x.h + '</h2><form id="df"><label>' + x.email + '<input id="de" type="email" autocomplete="email" required></label><label>' + x.pw + '<input id="dp" type="password" autocomplete="current-password" required></label><p class="err" id="derr" role="alert"></p><button class="btn" id="db">' + x.next + '</button></form>';
+    document.getElementById('df').onsubmit = async function (e) {
+      e.preventDefault(); var b = document.getElementById('db'); b.disabled = true; b.textContent = t().wait;
+      var email = document.getElementById('de').value.trim().toLowerCase();
+      var r = await sb.auth.signInWithPassword({ email: email, password: document.getElementById('dp').value });
+      if (r.error) { b.disabled = false; b.textContent = t().next; document.getElementById('derr').textContent = msg(r.error); return; }
+      who = email; state = 'confirm'; draw();
+    };
+  }
+  document.addEventListener('legal-lang', draw);
+  draw();
+})();
+</script>
+</body>
+</html>
