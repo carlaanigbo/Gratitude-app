@@ -359,3 +359,26 @@ add('Your account has been deleted', 'Tu cuenta ha sido eliminada', 'Ton compte 
 add('Thank you for the gratitude you shared here. God bless you.', 'Gracias por la gratitud que compartiste aquí. Dios te bendiga.', 'Merci pour la gratitude que tu as partagée ici. Que Dieu te bénisse.');
 add('Community guidelines and terms', 'Normas de la comunidad y condiciones', 'Règles de la communauté et conditions');
 add('Privacy policy', 'Política de privacidad', 'Politique de confidentialité');
+// "Our team" account: badge, videos and GIFs
+add('Our team', 'Nuestro equipo', 'Notre équipe');
+add('Posting as', 'Publicas como', 'Tu publies en tant que');
+add('Add a video or GIF', 'Añadir un video o GIF', 'Ajouter une vidéo ou un GIF');
+add('Up to 30 seconds. Big clips are made smaller for you (5 MB at most).', 'Hasta 30 segundos. Los clips grandes se reducen por ti (5 MB como máximo).', 'Jusqu’à 30 secondes. Les clips lourds sont allégés pour toi (5 Mo au maximum).');
+add('Getting your clip ready…', 'Preparando tu clip…', 'Préparation de ton clip…');
+add('{s} seconds · it will be made smaller when you share (keep this screen open)', '{s} segundos · se reducirá al compartirlo (deja esta pantalla abierta)', '{s} secondes · il sera allégé au moment de partager (garde cet écran ouvert)');
+add('{s} seconds', '{s} segundos', '{s} secondes');
+add('Remove clip', 'Quitar clip', 'Retirer le clip');
+add('This clip could not be used. Please try another one.', 'No se pudo usar este clip. Prueba con otro.', 'Ce clip n’a pas pu être utilisé. Essaie avec un autre.');
+add('Making the clip smaller… {n}%', 'Reduciendo el clip… {n}%', 'Allègement du clip… {n} %');
+add('Uploading…', 'Subiendo…', 'Envoi…');
+add('The clip is still bigger than 5 MB. Please choose a shorter clip.', 'El clip sigue pesando más de 5 MB. Elige un clip más corto.', 'Le clip fait encore plus de 5 Mo. Choisis un clip plus court.');
+add('Videos can’t be added right now: storage is almost full, or this account is not our team account.', 'Ahora no se pueden añadir videos: el espacio está casi lleno o esta cuenta no es la de nuestro equipo.', 'Impossible d’ajouter une vidéo pour l’instant : l’espace est presque plein, ou ce compte n’est pas celui de notre équipe.');
+add('Please choose a video or a GIF.', 'Elige un video o un GIF.', 'Choisis une vidéo ou un GIF.');
+add('This video can’t be opened here. Please try another one (MP4 works best).', 'Este video no se puede abrir aquí. Prueba con otro (MP4 funciona mejor).', 'Cette vidéo ne s’ouvre pas ici. Essaie avec une autre (le MP4 marche le mieux).');
+add('Please trim the clip to 30 seconds or less, then try again.', 'Recorta el clip a 30 segundos o menos y vuelve a intentarlo.', 'Coupe le clip à 30 secondes ou moins, puis réessaie.');
+add('This clip is bigger than 5 MB and this browser can’t make it smaller. Please choose a shorter clip.', 'Este clip pesa más de 5 MB y este navegador no puede reducirlo. Elige un clip más corto.', 'Ce clip fait plus de 5 Mo et ce navigateur ne peut pas l’alléger. Choisis un clip plus court.');
+add('Please choose an MP4 video.', 'Elige un video MP4.', 'Choisis une vidéo MP4.');
+add('This GIF is bigger than 5 MB. Please choose a smaller one.', 'Este GIF pesa más de 5 MB. Elige uno más pequeño.', 'Ce GIF fait plus de 5 Mo. Choisis-en un plus léger.');
+add('The clip could not be played to make it smaller. Please tap Share again.', 'No se pudo reproducir el clip para reducirlo. Toca Compartir otra vez.', 'Le clip n’a pas pu être lu pour l’alléger. Touche Partager à nouveau.');
+add('The clip could not be made smaller on this phone. Please choose a shorter clip.', 'No se pudo reducir el clip en este teléfono. Elige un clip más corto.', 'Le clip n’a pas pu être allégé sur ce téléphone. Choisis un clip plus court.');
+add('Only our team can add videos.', 'Solo nuestro equipo puede añadir videos.', 'Seule notre équipe peut ajouter des vidéos.');

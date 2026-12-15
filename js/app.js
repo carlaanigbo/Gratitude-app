@@ -1,6 +1,7 @@
 // Gratitude app: main screens. Design follows the approved prototype.
 import { LIMIT, MONTHS, THEMES12, AMB, FIG, FIGCOL, sym, ic, LOGO, scene, STK, WORDS, stkSVG } from './content.js';
 import { Snd } from './sound.js';
+import { prepareClip, shrinkVideo, sizeMB } from './media.js';
 import { tr, setLang, getLang, LANGS, themeName, promptFor, monthName, figName, ambName, ambSnd, ambNod, wordName, refFor, BIBLE, locale, capFirst, dayMonth } from './i18n.js';
 
 const CFG = window.APP_CONFIG || {};
@@ -23,7 +24,7 @@ setLang(P.lang || 'en');
 const configured = CFG.supabaseUrl && CFG.supabaseKey && !CFG.supabaseUrl.includes('PASTE');
 const sb = configured ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 
-const S = { user:null, profile:null, phone:'', rem:null, tab:P.tab, feeds:{ gratitude:null, prayer:null }, people:{}, verse:null, journal:{}, recovering:false };
+const S = { user:null, profile:null, phone:'', rem:null, tab:P.tab, feeds:{ gratitude:null, prayer:null }, people:{}, verse:null, journal:{}, recovering:false, isTeam:false };
 
 function friendly(err){ return tr(friendly0(err)); }
 function friendly0(err){
@@ -137,7 +138,7 @@ async function boot(){
     if (e.data && e.data.open === 'thanks' && S.profile && S.profile.onboarded && !S.profile.deactivated){ S.tab = P.tab = 'home'; saveP(); closeSheet(); render(); compose('gratitude'); } });
   const { data:{ session } } = await sb.auth.getSession();
   if (session) await afterSignIn(session.user); else render();
-  setInterval(() => { if (S.profile && !S.profile.deactivated && S.tab !== 'journal' && $('#sheet').hidden && document.visibilityState === 'visible') refreshTab(); }, 90e3);
+  setInterval(() => { if (S.profile && !S.profile.deactivated && S.tab !== 'journal' && $('#sheet').hidden && document.visibilityState === 'visible' && !videoPlaying()) refreshTab(); }, 90e3);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.profile && S.tab !== 'journal') refreshTab(); });
 }
 async function afterSignIn(user){
@@ -150,6 +151,7 @@ async function afterSignIn(user){
   if (prof && prof.lang){ setLang(prof.lang); P.lang = prof.lang; saveP();
     if ((user.user_metadata || {}).lang !== prof.lang && (prof.lang !== 'en' || (user.user_metadata || {}).lang)) sb.auth.updateUser({ data:{ lang:prof.lang } }).catch(()=>{}); }
   if (prof) await loadReminder().catch(e => console.error(e));
+  S.isTeam = false; if (prof) sb.rpc('is_team_admin').then(({ data }) => { S.isTeam = data === true; }, () => {}); // the "Our team" account
   // Choices made before confirming an email are applied on first sign-in.
   const pending = JSON.parse(localStorage.getItem('gratitude-pending') || 'null');
   if (prof && !prof.onboarded && pending){
@@ -304,6 +306,7 @@ function renderApp(){
   $('#app').innerHTML = `${navigator.onLine?'':`<div class="offline">${tr('You are offline. Changes will need a connection.')}</div>`}<header class="top"><b>${title}</b><button class="iconbtn" data-snd aria-label="${tr(Snd.on?'Pause ambience':'Play ambience')}">${ic(Snd.on?'pause':'note')}</button><button class="me" data-settings aria-label="${tr('Settings')}">${avatarHTML(u)}</button></header><main id="main"></main>${S.tab==='prayer'?`<button class="fab" data-compose="prayer">${ic('hands')}<span>${tr('Add a prayer')}</span></button>`:S.tab==='home'?`<button class="fab" data-compose="gratitude">${ic('hands')}<span>${tr('Give thanks')}</span></button>`:''}<nav class="tabs">${tabs.map(([k,l,i])=>`<button class="tab ${k==='home'?'home':''} ${S.tab===k?'on':''}" data-tab="${k}" aria-current="${S.tab===k?'page':'false'}">${k==='home'?`<span class="ring">${ic(i)}</span>`:ic(i)}${l}</button>`).join('')}</nav>`;
   ({ home:renderHome, journal:renderJournal, prayer:renderPrayer })[S.tab]();
 }
+const videoPlaying = () => [...document.querySelectorAll('#main video[controls]')].some(v => !v.paused && !v.ended);
 async function refreshTab(){ if (S.tab === 'home'){ await loadFeed('gratitude'); if (S.tab==='home') renderHome(); } else if (S.tab === 'prayer'){ await loadFeed('prayer'); if (S.tab==='prayer') renderPrayer(); } }
 
 async function loadFeed(kind){
@@ -319,14 +322,25 @@ async function loadVerse(){
   const { data } = await sb.from('verses').select('*').eq('month', d.getMonth()+1).eq('day', d.getDate()).maybeSingle();
   if (data){ S.verse = data; Object.keys(localStorage).filter(k=>k.startsWith('gratitude-verse2-')).forEach(k=>localStorage.removeItem(k)); localStorage.setItem(key, JSON.stringify(data)); }
 }
+const TEAM_LOGO = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#7d4aa8"/><g stroke="#f6c86a" stroke-width="4" stroke-linecap="round">'+Array.from({length:7},(_,i)=>{const a=Math.PI*(1+(i+.5)/7);return `<line x1="${50+Math.cos(a)*27}" y1="${56+Math.sin(a)*27}" x2="${50+Math.cos(a)*36}" y2="${56+Math.sin(a)*36}"/>`;}).join('')+'</g><path d="M50 78V46c0-7-2.5-12-6-14.5-3.5 4.5-6 11-6 18v9l-7 7M50 78V46c0-7 2.5-12 6-14.5 3.5 4.5 6 11 6 18v9l7 7" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const teamName = () => `<span class="teamname">${tr('Our team')}${ic('hands')}</span>`;
+const mediaURL = path => sb.storage.from('team-media').getPublicUrl(path).data.publicUrl;
+function mediaHTML(p){
+  if (!p.media_path) return '';
+  const src = esc(mediaURL(p.media_path));
+  if (/\.gif$/.test(p.media_path)) return `<div class="pmedia"><img src="${src}" alt="" loading="lazy"></div>`;
+  if (p.media_kind === 'gif') return `<div class="pmedia"><video src="${src}" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video></div>`;
+  return `<div class="pmedia"><video src="${src}#t=0.1" controls playsinline preload="metadata"></video></div>`;
+}
 function postHTML(p, kind){
-  const person = p.anon ? { anon:true } : (S.people[p.author] || {});
-  const who = p.anon ? tr(p.mine ? 'Anonymous (you)' : 'Anonymous') : esc(person.name || tr('Member'));
+  const team = p.team === true;
+  const person = team ? null : p.anon ? { anon:true } : (S.people[p.author] || {});
+  const who = team ? teamName() : p.anon ? tr(p.mine ? 'Anonymous (you)' : 'Anonymous') : esc(person.name || tr('Member'));
   const left = kind==='prayer' ? `<span class="left">${(d=>d>1?tr('{n} days left', { n:d }):tr('1 day left'))(Math.ceil((p.ts+PRAY_MS-now())/(24*H)))}</span>` : '';
   const acts = kind==='prayer'
     ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${tr('{n} prayed', { n:p.reactions })}</button></div>` : '';
-  const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}" aria-label="${tr('More options')}">${DOTS}</button>`;
-  return `<article class="post"><div class="who">${avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${esc(p.text)}</p>${acts}</article>`;
+  const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
+  return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
 }
 // ---------- report a post, hide a member (Google Play asks for both) ----------
 const DOTS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
@@ -334,8 +348,8 @@ const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const HIDE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>';
 const REASONS = [['unkind','Unkind or offensive'],['spam','Spam or advertising'],['offtopic','Not about gratitude or prayer'],['danger','Someone may be in danger'],['other','Something else']];
 const legal = page => `${page}.html?lang=${getLang()}`;
-function postMenu(id, kind){
-  openSheet(`<h3>${tr(kind === 'prayer' ? 'This prayer' : 'This post')}</h3><div class="set"><button data-report="${id}" data-kind="${kind}"><span class="row" style="gap:10px">${FLAG}${tr('Report this post')}</span></button><button data-hide="${id}" data-kind="${kind}"><span class="row" style="gap:10px">${HIDE}${tr('Hide posts from this member')}</span></button></div><button class="btn ghost" data-close style="width:100%">${tr('Cancel')}</button>`);
+function postMenu(id, kind, team){
+  openSheet(`<h3>${tr(kind === 'prayer' ? 'This prayer' : 'This post')}</h3><div class="set"><button data-report="${id}" data-kind="${kind}"><span class="row" style="gap:10px">${FLAG}${tr('Report this post')}</span></button>${team ? '' : `<button data-hide="${id}" data-kind="${kind}"><span class="row" style="gap:10px">${HIDE}${tr('Hide posts from this member')}</span></button>`}</div><button class="btn ghost" data-close style="width:100%">${tr('Cancel')}</button>`);
 }
 function reportSheet(id, kind){
   openSheet(`<h3>${tr('Report this post')}</h3><p class="small">${tr('Why are you reporting it? Our team will look at it. The member is not told who reported it.')}</p>
@@ -518,13 +532,53 @@ async function exportJournal(){
 
 // ---------- composing ----------
 function compose(kind){
-  const t = today(), isP = kind === 'prayer';
-  openSheet(`<h3>${tr(isP?'Add a prayer':'Give thanks')}</h3><p class="small" style="margin:0 0 10px">${isP?tr('Your request stays on the wall for 90 days.'):`${tr('{month}’s theme is {theme}.', { month:getLang()==='en' ? capFirst(t.month) : t.month, theme:t.theme })} ${t.prompt}`}</p><textarea id="ct" maxlength="400" placeholder="${tr(isP?'What can we pray for?':'I am grateful for…')}"></textarea><div class="count" id="cc">0 / ${LIMIT}</div><label class="toggle">${tr('Post anonymously')}<input type="checkbox" id="an"></label><p class="err" id="cerr" role="alert"></p><div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" id="cs" style="flex:1" disabled>${tr(isP?'Post prayer':'Share gratitude')}</button></div>`);
-  const ta = $('#ct'), cc = $('#cc'), b = $('#cs');
-  ta.oninput = () => { const n = ta.value.length; cc.textContent = n+' / '+LIMIT; cc.classList.toggle('over', n > LIMIT); b.disabled = !ta.value.trim() || n > LIMIT; };
-  b.onclick = async () => { busy(b, true, 'Sharing…');
-    const { error } = await sb.from('posts').insert({ kind, text:ta.value.trim(), anon:$('#an').checked, user_id:S.user.id });
-    if (error){ busy(b, false); $('#cerr').textContent = friendly(error); return; }
+  const t = today(), isP = kind === 'prayer', team = S.isTeam;
+  const teamBits = team ? `<div class="clip" id="clip"><input type="file" id="cf" accept="video/*,image/gif" hidden><button class="btn soft" id="cadd" type="button">${ic('plus')} ${tr('Add a video or GIF')}</button><p class="small">${tr('Up to 30 seconds. Big clips are made smaller for you (5 MB at most).')}</p></div>` : `<label class="toggle">${tr('Post anonymously')}<input type="checkbox" id="an"></label>`;
+  openSheet(`<h3>${tr(isP?'Add a prayer':'Give thanks')}</h3>${team?`<p class="asteam">${tr('Posting as')} ${teamName()}</p>`:''}<p class="small" style="margin:0 0 10px">${isP?tr('Your request stays on the wall for 90 days.'):`${tr('{month}’s theme is {theme}.', { month:getLang()==='en' ? capFirst(t.month) : t.month, theme:t.theme })} ${t.prompt}`}</p><textarea id="ct" maxlength="400" placeholder="${tr(isP?'What can we pray for?':'I am grateful for…')}"></textarea><div class="count" id="cc">0 / ${LIMIT}</div>${teamBits}<p class="err" id="cerr" role="alert"></p><div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" id="cs" style="flex:1" disabled>${tr(isP?'Post prayer':'Share gratitude')}</button></div>`);
+  const ta = $('#ct'), cc = $('#cc'), b = $('#cs'), err = $('#cerr');
+  let clip = null, clipBusy = false; // clip: what prepareClip gave back
+  const check = () => { const n = ta.value.length; cc.textContent = n+' / '+LIMIT; cc.classList.toggle('over', n > LIMIT); b.disabled = !ta.value.trim() || n > LIMIT || clipBusy; };
+  ta.oninput = check;
+  if (team){
+    const box = $('#clip'), inp = $('#cf');
+    const showAdd = () => { box.innerHTML = ''; box.append(inp); box.insertAdjacentHTML('beforeend', `<button class="btn soft" id="cadd" type="button">${ic('plus')} ${tr('Add a video or GIF')}</button><p class="small">${tr('Up to 30 seconds. Big clips are made smaller for you (5 MB at most).')}</p>`); $('#cadd').onclick = () => inp.click(); };
+    $('#cadd').onclick = () => inp.click();
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return; err.textContent = '';
+      clip = null; clipBusy = true; check();
+      box.innerHTML = `<p class="small" id="cprog">${tr('Getting your clip ready…')}</p>`; box.prepend(inp);
+      try {
+        clip = await prepareClip(f, pc => { const el = $('#cprog'); if (el) el.textContent = tr('Getting your clip ready…') + ' ' + pc + '%'; });
+        const url = clip.blob ? URL.createObjectURL(clip.blob) : clip.el.src;
+        const view = clip.ext === 'gif' ? `<img src="${url}" alt="">` : `<video src="${url}" ${clip.kind==='gif'?'autoplay loop':'controls'} muted playsinline></video>`;
+        const info = clip.needsShrink ? tr('{s} seconds · it will be made smaller when you share (keep this screen open)', { s:Math.round(clip.secs) })
+          : (clip.secs ? tr('{s} seconds', { s:Math.round(clip.secs) }) + ' · ' : '') + sizeMB(clip.blob.size) + ' MB';
+        box.innerHTML = `<div class="pmedia">${view}</div><div class="row" style="justify-content:space-between"><span class="small">${info}</span><button class="btn ghost" id="crm" type="button">${tr('Remove clip')}</button></div>`; box.prepend(inp);
+        $('#crm').onclick = () => { clip = null; inp.value = ''; showAdd(); };
+      } catch(e){ console.error(e); clip = null; inp.value = ''; showAdd(); err.textContent = e.friendly ? tr(e.message) : tr('This clip could not be used. Please try another one.'); }
+      clipBusy = false; check();
+    };
+  }
+  b.onclick = async () => {
+    err.textContent = '';
+    let ready = clip;
+    if (clip && clip.needsShrink){
+      // Started straight from the tap so the sound can be kept.
+      const job = shrinkVideo(clip, pc => { b.textContent = tr('Making the clip smaller… {n}%', { n:pc }); });
+      b.disabled = true; b.textContent = tr('Making the clip smaller… {n}%', { n:0 });
+      try { ready = await job; } catch(e){ console.error(e); b.textContent = tr(isP?'Post prayer':'Share gratitude'); check(); err.textContent = e.friendly ? tr(e.message) : tr('This clip could not be used. Please try another one.'); return; }
+      clip = ready;
+    }
+    busy(b, true, ready ? 'Uploading…' : 'Sharing…');
+    const row = { kind, text:ta.value.trim(), anon:team ? false : $('#an').checked, user_id:S.user.id };
+    if (ready){
+      const name = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)) + '.' + ready.ext;
+      const up = await sb.storage.from('team-media').upload(name, ready.blob, { contentType:ready.type, cacheControl:'31536000', upsert:false });
+      if (up.error){ busy(b, false); err.textContent = /exceed|size|large/i.test(up.error.message || '') ? tr('The clip is still bigger than 5 MB. Please choose a shorter clip.') : /policy|security|row-level/i.test(up.error.message || '') ? tr('Videos can’t be added right now: storage is almost full, or this account is not our team account.') : friendly(up.error); return; }
+      row.media_path = name; row.media_kind = ready.kind;
+    }
+    const { error } = await sb.from('posts').insert(row);
+    if (error){ if (row.media_path) sb.storage.from('team-media').remove([row.media_path]).catch(()=>{}); busy(b, false); err.textContent = friendly(error); return; }
     closeSheet(); await loadFeed(kind); render(); toast(isP ? 'Your request is on the wall for 90 days' : 'Thank you for sharing'); };
 }
 async function react(id, kind, btn){
@@ -696,7 +750,7 @@ document.addEventListener('click', async e => {
   else if (d.close !== undefined) closeSheet();
   else if (d.compose) compose(d.compose);
   else if (d.react) react(d.react, d.kind, t);
-  else if (d.more) postMenu(d.more, d.kind);
+  else if (d.more) postMenu(d.more, d.kind, d.team === '1');
   else if (d.report) reportSheet(d.report, d.kind);
   else if (d.hide) hideSheet(d.hide, d.kind);
   else if (d.dohide) doHide(d.dohide, d.kind, t);
