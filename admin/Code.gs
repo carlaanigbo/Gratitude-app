@@ -19,6 +19,11 @@
  *  - Reports tab: posts that members reported (refreshed every 10 minutes, and you get an email for new ones).
  *    Tick "Delete post?" and choose "Delete ticked posts" to remove the post, or tick "Dismiss?" and choose
  *    "Dismiss ticked reports" if the post is fine. Either way the member who reported it no longer sees it.
+ *  - Our team account: choose "Choose the Our team account" and type the email of the app account you post with.
+ *    Its posts show the "Our team" badge on both walls, and only it can add a short video or GIF.
+ *  - Storage tab: how much of the free space is used (videos and GIFs: 1 GB, database: 500 MB). Checked every
+ *    10 minutes; you get an email (once a day) when either passes 80%. Videos and GIFs older than 6 months are
+ *    removed by themselves (the text of the post stays), and so are clips of deleted posts.
  *  - Settings tab: the app's time zone (for the daily verse, monthly theme and reminders). Change it,
  *    then choose "Save settings to the app". Use names like America/Mexico_City or Europe/London.
  *  - Archive tab: one line per day with simple counts (no private details), kept for good.
@@ -50,6 +55,9 @@ function onOpen() {
     .addItem('Send ticked team posts', 'sendTeamPostsMenu')
     .addSeparator()
     .addItem('Save settings to the app', 'saveSettings')
+    .addSeparator()
+    .addItem('Choose the Our team account', 'setTeamAccount')
+    .addItem('Check storage', 'refreshStorageMenu')
     .addToUi();
 }
 
@@ -99,6 +107,7 @@ var TABS = {
   'Team posts':      ['Post?', 'Team profile', 'Type', 'Text', 'Characters', 'Anonymous?', 'Status', 'Posted', 'Post ID'],
   'Reports':         ['Delete post?', 'Reported', 'Reason', 'Note', 'Wall', 'Post text', 'Post ID', 'Posted by', 'Shown as', 'Reported by', 'Dismiss?', 'Report ID'],
   'Settings':        ['Setting', 'Value', 'Notes'],
+  'Storage':         ['What', 'Used', 'Free limit', '% used', 'Status'],
   'Archive':         ['Date', 'Members', 'Gratitude posts this month', 'Prayers in last 24h', 'Personal requests waiting']
 };
 function sheet(name) {
@@ -113,8 +122,10 @@ function fmt(iso) { return Utilities.formatDate(new Date(iso), tz(), 'd MMM yyyy
 // ---------- moderation ----------
 function refreshPosts() {
   try { ensureEditTrigger(); } catch (e) { console.log('edit trigger: ' + e.message); }
-  var posts = api('get', 'posts?select=id,kind,anon,text,created_at,extra_prayers,user_id,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000');
-  var team = teamIds();
+  var posts;
+  try { posts = api('get', 'posts?select=id,kind,anon,text,created_at,extra_prayers,user_id,media_kind,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000'); }
+  catch (e) { posts = api('get', 'posts?select=id,kind,anon,text,created_at,extra_prayers,user_id,author:profiles!posts_user_id_fkey(name),reactions(count)&order=created_at.desc&limit=1000'); } // before team-media.sql
+  var team = teamIds(), ourTeam = ourTeamId();
   var byId = {}; posts.forEach(function (p) { byId[p.id] = p; });
   [['Gratitude', 'gratitude'], ['Prayer wall', 'prayer']].forEach(function (pair) {
     var sh = sheet(pair[0]), ticked = {}, prayer = pair[1] === 'prayer', width = TABS[pair[0]].length;
@@ -130,7 +141,7 @@ function refreshPosts() {
     });
     clearBody(sh);
     var rows = posts.filter(function (p) { return p.kind === pair[1]; }).map(function (p) {
-      var row = [ticked[p.id] === true, fmt(p.created_at), ((p.author && p.author.name) || '?') + (team[p.user_id] ? ' (team)' : ''), p.anon ? 'Anonymous' : 'Name', p.text, (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
+      var row = [ticked[p.id] === true, fmt(p.created_at), p.user_id === ourTeam ? 'Our team' : ((p.author && p.author.name) || '?') + (team[p.user_id] ? ' (team)' : ''), p.user_id === ourTeam ? 'Our team badge' : p.anon ? 'Anonymous' : 'Name', p.text + (p.media_kind === 'video' ? '  [video]' : p.media_kind === 'gif' ? '  [GIF]' : ''), (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
       if (prayer) row.push(p.extra_prayers || 0);
       return row;
     });
@@ -249,6 +260,8 @@ function syncPersonal() {
   try { refreshMembers(); } catch (e) { console.log('refreshMembers: ' + e.message); }
   try { checkNewReports(); } catch (e) { console.log('reports email: ' + e.message); }
   try { tidyPersonal(); } catch (e) { console.log('tidy personal: ' + e.message); }
+  try { tidyMedia(); } catch (e) { console.log('tidy media: ' + e.message); }
+  try { refreshStorage(); } catch (e) { console.log('storage: ' + e.message); }
   var sh = sheet('Personal prayer'), props = PropertiesService.getScriptProperties();
   var last = Number(props.getProperty('LAST_PERSONAL') || 0);
   var rows = api('get', 'personal_prayers?select=*&id=gt.' + last + '&order=id.asc');
@@ -562,4 +575,57 @@ function updateTeamPosts(first, last) {
     return done || problems ? done + ' team post(s) updated in the app' + (problems ? '. Please check the Status column.' : '.') : '';
   });
   if (msg) SpreadsheetApp.getActive().toast(msg, 'Gratitude admin', 4);
+}
+
+// ---------- "Our team" account, videos and storage ----------
+function ourTeamId() {
+  try { var r = api('get', 'team_admin?select=user_id&limit=1'); return r.length ? r[0].user_id : null; } catch (e) { return null; }
+}
+function setTeamAccount() {
+  var ui = SpreadsheetApp.getUi(), now = '';
+  try { now = api('post', 'rpc/admin_team_email', {}) || ''; } catch (e) {
+    ui.alert('Please run supabase/team-media.sql in Supabase first (SQL Editor > New query > paste > Run).'); return;
+  }
+  var r = ui.prompt('Choose the Our team account', (now ? 'Right now it is: ' + now + '\n\n' : '') +
+    'Type the email of the app account you will post with. Its posts show the "Our team" badge, and only it can add videos and GIFs. (Sign up in the app with that email first.)', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK || !r.getResponseText().trim()) return;
+  try { api('post', 'rpc/admin_set_team', { p_email: r.getResponseText().trim() }); }
+  catch (e) { var m = /No account uses[^"]*/.exec(e.message); ui.alert(m ? m[0] : e.message); return; }
+  refreshPosts();
+  ui.alert('Done. ' + r.getResponseText().trim() + ' is now the Our team account. Sign out of the app and sign in again on that account to see the "Add a video or GIF" button.');
+}
+// Removes video files no post uses any more: clips older than 6 months, deleted posts, expired prayers.
+function tidyMedia() {
+  var names = api('post', 'rpc/admin_media_tidy', {}).map(function (r) { return r.name; });
+  if (!names.length) return;
+  var p = PropertiesService.getScriptProperties(), key = p.getProperty('KEY');
+  var headers = { apikey: key };
+  if (key.indexOf('sb_') !== 0) headers.Authorization = 'Bearer ' + key;
+  var r = UrlFetchApp.fetch(p.getProperty('URL') + '/storage/v1/object/team-media', { method: 'delete', headers: headers, contentType: 'application/json', payload: JSON.stringify({ prefixes: names }), muteHttpExceptions: true });
+  if (r.getResponseCode() >= 300) throw new Error('Storage answered ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  console.log('Removed ' + names.length + ' old video file(s)');
+}
+var MEDIA_LIMIT = 1024 * 1024 * 1024, DB_LIMIT = 500 * 1024 * 1024;
+function refreshStorageMenu() { tidyMedia(); refreshStorage(); SpreadsheetApp.getActive().getSheetByName('Storage').activate(); }
+function refreshStorage() {
+  var u = api('post', 'rpc/admin_storage', {}); u = u[0] || u;
+  var mb = function (b) { return (b / 1048576).toFixed(1) + ' MB'; };
+  var rows = [['Videos and GIFs (' + u.media_files + ' files)', Number(u.media_bytes), MEDIA_LIMIT], ['Database (posts, journals, members)', Number(u.db_bytes), DB_LIMIT]];
+  var sh = sheet('Storage'); clearBody(sh);
+  var warn = [];
+  var out = rows.map(function (r) {
+    var pct = r[1] / r[2], status = pct >= 0.95 ? 'FULL: uploads stop at 95%' : pct >= 0.8 ? 'Warning: over 80%' : 'OK';
+    if (pct >= 0.8) warn.push(r[0] + ': ' + Math.round(pct * 100) + '% used (' + mb(r[1]) + ' of ' + mb(r[2]) + ')');
+    return [r[0], mb(r[1]), mb(r[2]), Math.round(pct * 1000) / 10 + '%', status];
+  });
+  out.push(['Last checked', fmt(new Date().toISOString()), '', '', '']);
+  sh.getRange(2, 1, out.length, 5).setValues(out);
+  for (var i = 0; i < 2; i++) sh.getRange(i + 2, 5).setBackground(/OK/.test(out[i][4]) ? '#dff3e3' : '#fde2e1');
+  sh.getRange(6, 1).setValue('Videos and GIFs older than 6 months are removed by themselves (the text stays). To free space sooner, delete old posts with a video in the Gratitude or Prayer wall tab.');
+  if (!warn.length) return;
+  var p = PropertiesService.getScriptProperties(), today = Utilities.formatDate(new Date(), tz(), 'yyyy-MM-dd');
+  if (p.getProperty('STORAGE_WARNED') === today) return;
+  p.setProperty('STORAGE_WARNED', today);
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Gratitude app: free storage is over 80%',
+    warn.join('\n') + '\n\nTo free space, delete old posts that have a video in the admin Sheet (Gratitude or Prayer wall tab, tick Delete? then Delete ticked posts). Their files are removed within 10 minutes.\n\n' + SpreadsheetApp.getActive().getUrl());
 }
