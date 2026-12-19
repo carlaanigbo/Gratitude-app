@@ -338,7 +338,8 @@ function postHTML(p, kind){
   const who = team ? teamName() : p.anon ? tr(p.mine ? 'Anonymous (you)' : 'Anonymous') : esc(person.name || tr('Member'));
   const left = kind==='prayer' ? `<span class="left">${(d=>d>1?tr('{n} days left', { n:d }):tr('1 day left'))(Math.ceil((p.ts+PRAY_MS-now())/(24*H)))}</span>` : '';
   const acts = kind==='prayer'
-    ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${tr('{n} prayed', { n:p.reactions })}</button></div>` : '';
+    ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${tr('{n} prayed', { n:p.reactions })}</button></div>`
+    : `<div class="acts"><button class="react ${p.reacted?'on':''}" data-react="${p.id}" data-kind="gratitude" aria-pressed="${p.reacted}" aria-label="${tr('Send a heart')}">${ic('heart', p.reacted)}</button></div>`; // a heart, no count
   const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
   return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
 }
@@ -583,12 +584,15 @@ function compose(kind){
 }
 async function react(id, kind, btn){
   const p = (S.feeds[kind]||[]).find(x => x.id == id); if (!p) return;
-  if (p.reacted){ toast('You have prayed for this. Thank you'); return; } // a prayer can't be taken back
-  p.reacted = !p.reacted; p.reactions += p.reacted ? 1 : -1; kind==='prayer' ? renderPrayer() : renderHome();
-  if (p.reacted && kind==='prayer') toast('Thank you for praying');
-  const { error } = p.reacted ? await sb.from('reactions').insert({ post_id:p.id, user_id:S.user.id })
-                              : await sb.from('reactions').delete().eq('post_id', p.id).eq('user_id', S.user.id);
-  if (error && !/duplicate/i.test(error.message)){ p.reacted = !p.reacted; p.reactions += p.reacted ? 1 : -1; kind==='prayer' ? renderPrayer() : renderHome(); toast(friendly(error)); }
+  // a prayer or a heart can't be taken back
+  if (p.reacted){ toast(kind==='prayer' ? 'You have prayed for this. Thank you' : 'You have sent a heart to this post'); return; }
+  // Gratitude: change just the heart, so team videos on the wall don't reload.
+  const show = () => { if (kind==='prayer'){ renderPrayer(); return; }
+    if (btn && btn.isConnected){ btn.classList.toggle('on', p.reacted); btn.setAttribute('aria-pressed', p.reacted); btn.innerHTML = ic('heart', p.reacted); } else renderHome(); };
+  p.reacted = true; p.reactions += 1; show();
+  toast(kind==='prayer' ? 'Thank you for praying' : 'Heart sent');
+  const { error } = await sb.from('reactions').insert({ post_id:p.id, user_id:S.user.id });
+  if (error && !/duplicate/i.test(error.message)){ p.reacted = false; p.reactions -= 1; show(); toast(friendly(error)); }
 }
 function personal(){
   openSheet(`<h3>${tr('Personal prayer')}</h3><p class="small" style="margin:0 0 12px">${tr('Our team reads every request and will contact you on WhatsApp, usually within 48 hours.')}</p>
