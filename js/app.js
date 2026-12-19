@@ -339,9 +339,11 @@ function postHTML(p, kind){
   const left = kind==='prayer' ? `<span class="left">${(d=>d>1?tr('{n} days left', { n:d }):tr('1 day left'))(Math.ceil((p.ts+PRAY_MS-now())/(24*H)))}</span>` : '';
   const acts = kind==='prayer'
     ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${tr('{n} prayed', { n:p.reactions })}</button></div>`
-    : `<div class="acts"><button class="react ${p.reacted?'on':''}" data-react="${p.id}" data-kind="gratitude" aria-pressed="${p.reacted}" aria-label="${tr('Send a heart')}">${ic('heart', p.reacted)}</button></div>`; // a heart, no count
+    : '';
+  // Gratitude: a heart (no count) in the top row, left of the ••• button, so there's no extra bottom row.
+  const heart = kind==='prayer' ? '' : `<button class="react heart ${p.reacted?'on':''}" data-react="${p.id}" data-kind="gratitude" aria-pressed="${p.reacted}" aria-label="${tr('Send a heart')}">${ic('heart', p.reacted)}</button>`;
   const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
-  return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
+  return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${heart}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
 }
 // ---------- report a post, hide a member (Google Play asks for both) ----------
 const DOTS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
