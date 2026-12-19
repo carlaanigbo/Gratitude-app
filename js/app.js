@@ -342,7 +342,8 @@ function postHTML(p, kind){
     : '';
   // Gratitude: a heart (no count) in the top row, left of the ••• button, so there's no extra bottom row.
   const heart = kind==='prayer' ? '' : `<button class="react heart ${p.reacted?'on':''}" data-react="${p.id}" data-kind="gratitude" aria-pressed="${p.reacted}" aria-label="${tr('Send a heart')}">${ic('heart', p.reacted)}</button>`;
-  const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
+  // Own posts have no ••• button: keep an empty space there so the heart lines up with every other post.
+  const more = p.mine ? (kind==='prayer' ? '' : '<span class="more" aria-hidden="true"></span>') : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
   return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${heart}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
 }
 // ---------- report a post, hide a member (Google Play asks for both) ----------
