@@ -197,9 +197,6 @@ add('Hide prayers I’ve already prayed for', 'Ocultar las oraciones por las que
 add('No requests right now. Tap “Add a prayer” to ask for prayer.', 'No hay peticiones por ahora. Toca “Pedir oración” para pedir que oren por ti.', 'Aucune demande pour l’instant. Touche « Demander la prière » pour qu’on prie pour toi.');
 add('You have prayed for this. Thank you', 'Ya oraste por esto. Gracias', 'Tu as prié pour cela. Merci');
 add('Thank you for praying', 'Gracias por orar', 'Merci d’avoir prié');
-add('Send a heart', 'Enviar un corazón', 'Envoyer un cœur');
-add('Heart sent', 'Corazón enviado', 'Cœur envoyé');
-add('You have sent a heart to this post', 'Ya enviaste un corazón a esta publicación', 'Tu as déjà envoyé un cœur à cette publication');
 
 // ---- composing ----
 add('Your request stays on the wall for 90 days.', 'Tu petición permanece en el muro 90 días.', 'Ta demande reste sur le mur 90 jours.');
