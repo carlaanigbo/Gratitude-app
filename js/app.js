@@ -340,11 +340,8 @@ function postHTML(p, kind){
   const acts = kind==='prayer'
     ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${tr('{n} prayed', { n:p.reactions })}</button></div>`
     : '';
-  // Gratitude: a heart (no count) in the top row, left of the ••• button, so there's no extra bottom row.
-  const heart = kind==='prayer' ? '' : `<button class="react heart ${p.reacted?'on':''}" data-react="${p.id}" data-kind="gratitude" aria-pressed="${p.reacted}" aria-label="${tr('Send a heart')}">${ic('heart', p.reacted)}</button>`;
-  // Own posts have no ••• button: keep an empty space there so the heart lines up with every other post.
-  const more = p.mine ? (kind==='prayer' ? '' : '<span class="more" aria-hidden="true"></span>') : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
-  return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${heart}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
+  const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
+  return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
 }
 // ---------- report a post, hide a member (Google Play asks for both) ----------
 const DOTS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
@@ -587,13 +584,10 @@ function compose(kind){
 }
 async function react(id, kind, btn){
   const p = (S.feeds[kind]||[]).find(x => x.id == id); if (!p) return;
-  // a prayer or a heart can't be taken back
-  if (p.reacted){ toast(kind==='prayer' ? 'You have prayed for this. Thank you' : 'You have sent a heart to this post'); return; }
-  // Gratitude: change just the heart, so team videos on the wall don't reload.
-  const show = () => { if (kind==='prayer'){ renderPrayer(); return; }
-    if (btn && btn.isConnected){ btn.classList.toggle('on', p.reacted); btn.setAttribute('aria-pressed', p.reacted); btn.innerHTML = ic('heart', p.reacted); } else renderHome(); };
+  if (p.reacted){ toast('You have prayed for this. Thank you'); return; } // a prayer can't be taken back
+  const show = () => renderPrayer();
   p.reacted = true; p.reactions += 1; show();
-  toast(kind==='prayer' ? 'Thank you for praying' : 'Heart sent');
+  toast('Thank you for praying');
   const { error } = await sb.from('reactions').insert({ post_id:p.id, user_id:S.user.id });
   if (error && !/duplicate/i.test(error.message)){ p.reacted = false; p.reactions -= 1; show(); toast(friendly(error)); }
 }
