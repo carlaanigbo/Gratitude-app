@@ -22,6 +22,8 @@ setLang(P.lang || 'en');
 
 // ---------- backend ----------
 const configured = CFG.supabaseUrl && CFG.supabaseKey && !CFG.supabaseUrl.includes('PASTE');
+// An expired or already used email link comes back with the reason after the #. Read it before Supabase starts.
+const linkError = /[#&]error(_code)?=/.test(location.hash);
 const sb = configured ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 
 const S = { user:null, profile:null, phone:'', rem:null, tab:P.tab, feeds:{ gratitude:null, prayer:null }, people:{}, verse:null, journal:{}, recovering:false, isTeam:false };
@@ -138,6 +140,7 @@ async function boot(){
     if (e.data && e.data.open === 'thanks' && S.profile && S.profile.onboarded && !S.profile.deactivated){ S.tab = P.tab = 'home'; saveP(); closeSheet(); render(); compose('gratitude'); } });
   const { data:{ session } } = await sb.auth.getSession();
   if (session) await afterSignIn(session.user); else render();
+  if (linkError){ history.replaceState(null, '', location.pathname); forgotSheet('That link has expired or was already used. Send yourself a new one below, and open only the newest email.'); }
   setInterval(() => { if (S.profile && !S.profile.deactivated && S.tab !== 'journal' && $('#sheet').hidden && document.visibilityState === 'visible' && !videoPlaying()) refreshTab(); }, 90e3);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.profile && S.tab !== 'journal') refreshTab(); });
 }
@@ -283,8 +286,8 @@ function signInSheet(){
     busy(b, false); if (error){ $('#sierr').textContent = friendly(error); return; }
     closeSheet(); await afterSignIn(data.user); if (S.profile?.onboarded && !S.profile.deactivated) toast(tr('Welcome back, {name}', { name:S.profile.name })); };
 }
-function forgotSheet(){
-  openSheet(`<h3>${tr('Reset your password')}</h3><p class="small">${tr('Type your email and we will send you a link to choose a new password.')}</p><label class="field">${tr('Email')}<input id="fe" type="email" autocomplete="email"></label><p class="err" id="ferr" role="alert"></p><button class="btn" id="fb" style="width:100%;margin-top:8px">${tr('Send link')}</button>`);
+function forgotSheet(msg=''){
+  openSheet(`<h3>${tr('Reset your password')}</h3><p class="small">${tr('Type your email and we will send you a link to choose a new password.')}</p><label class="field">${tr('Email')}<input id="fe" type="email" autocomplete="email"></label><p class="err" id="ferr" role="alert">${msg?tr(msg):''}</p><button class="btn" id="fb" style="width:100%;margin-top:8px">${tr('Send link')}</button>`);
   $('#fb').onclick = async () => { const b = $('#fb'); busy(b, true);
     const { error } = await sb.auth.resetPasswordForEmail($('#fe').value.trim(), { redirectTo: location.origin + location.pathname });
     busy(b, false); if (error){ $('#ferr').textContent = friendly(error); return; }
