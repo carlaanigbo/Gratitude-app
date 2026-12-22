@@ -136,6 +136,7 @@ add('Forgot your password?', '¿Olvidaste tu contraseña?', 'Mot de passe oubli�
 add('Reset your password', 'Restablece tu contraseña', 'Réinitialise ton mot de passe');
 add('Type your email and we will send you a link to choose a new password.', 'Escribe tu correo y te enviaremos un enlace para elegir una nueva contraseña.', 'Saisis ton e-mail et nous t’enverrons un lien pour choisir un nouveau mot de passe.');
 add('Send link', 'Enviar enlace', 'Envoyer le lien');
+add('That link has expired or was already used. Send yourself a new one below, and open only the newest email.', 'Ese enlace ha caducado o ya se usó. Pide uno nuevo aquí abajo y abre solo el correo más reciente.', 'Ce lien a expiré ou a déjà été utilisé. Demande-en un nouveau ci-dessous et ouvre seulement l’e-mail le plus récent.');
 add('If that email has an account, a reset link is on its way.', 'Si ese correo tiene una cuenta, el enlace ya va en camino.', 'Si cet e-mail a un compte, un lien est en route.');
 add('Done', 'Listo', 'Terminé');
 add('Choose a new password', 'Elige una nueva contraseña', 'Choisis un nouveau mot de passe');
