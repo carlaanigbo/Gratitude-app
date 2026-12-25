@@ -10,6 +10,8 @@
  *    link to start the chat. Tick "Done?" and choose "Close ticked requests": the number is deleted.
  *  - Verses tab: the 366 daily verses. Edit any cell, then choose "Upload verses to the app".
  *  - Members tab: everyone who has registered (name, email, dates). Refreshed every 10 minutes.
+ *    It is a copy, so typing in it changes nothing in the app. If someone registered with a wrong email,
+ *    choose "Change a member's email". They keep their account, and can then use "Forgot your password?" with the right email.
  *  - Announcements tab: banners shown at the top of the app. Fill a row, tick Show?, choose how often
  *    (Once, Once a day, Every visit), then choose "Publish announcements". Untick Show? to stop one.
  *  - Team profiles tab: up to 10 helper profiles. Type the name members see, pick an avatar, tick Active?.
@@ -40,6 +42,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Refresh posts', 'refreshPosts')
     .addItem('Refresh members', 'refreshMembers')
+    .addItem('Change a member\'s email', 'changeMemberEmail')
     .addItem('Delete ticked posts', 'deleteTicked')
     .addItem('Dismiss ticked reports', 'dismissTicked')
     .addSeparator()
@@ -355,6 +358,50 @@ function refreshMembers() {
   if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows.map(function (r) {
     return [r.name, r.email, fmt(r.joined), r.last_sign_in ? fmt(r.last_sign_in) : '', r.deactivated ? 'Deactivated' : 'Active'];
   }));
+}
+
+// Every login in the app: [{ id, email, ... }].
+function allLogins() {
+  var out = [];
+  for (var page = 1; page < 500; page++) {
+    var res = authApi('get', 'admin/users?page=' + page + '&per_page=200'), users = (res && res.users) || [];
+    out = out.concat(users);
+    if (users.length < 200) break;
+  }
+  return out;
+}
+// For someone who registered with a mistyped email: moves their account to the right address.
+// Their password, posts and journal stay as they are.
+function changeMemberEmail() {
+  var ui = SpreadsheetApp.getUi(), title = 'Change a member\'s email';
+  var a = ui.prompt(title + ' (1 of 2)', 'Type the member\'s name as it shows in the app, or the email they registered with (the wrong one):', ui.ButtonSet.OK_CANCEL);
+  var who = a.getResponseText().trim().toLowerCase();
+  if (a.getSelectedButton() !== ui.Button.OK || !who) return;
+  var names = {}, team = teamIds(), logins = allLogins();
+  api('get', 'profiles?select=id,name').forEach(function (p) { names[p.id] = String(p.name || '').trim(); });
+  var members = logins.filter(function (u) { return names[u.id] !== undefined && !team[u.id]; });
+  var found = members.filter(function (u) { return String(u.email).toLowerCase() === who; });
+  if (!found.length) found = members.filter(function (u) { return names[u.id].toLowerCase() === who; });
+  if (!found.length) {
+    refreshMembers();
+    ui.alert('No member has that name or email. The Members tab now shows the emails the app has. Copy the wrong email from there and try again.'); return;
+  }
+  if (found.length > 1) {
+    ui.alert('More than one member has that name:\n\n' + found.map(function (u) { return u.email; }).join('\n') + '\n\nPlease try again and type the wrong email instead of the name.'); return;
+  }
+  var m = found[0], name = names[m.id] || 'This member';
+  var b = ui.prompt(title + ' (2 of 2)', name + ' is registered with: ' + m.email + '\n\nType the RIGHT email:', ui.ButtonSet.OK_CANCEL);
+  var email = b.getResponseText().trim().toLowerCase();
+  if (b.getSelectedButton() !== ui.Button.OK || !email) return;
+  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@.,;]+$/.test(email)) { ui.alert('"' + email + '" does not look like an email address. Nothing was changed.'); return; }
+  if (email === String(m.email).toLowerCase()) { ui.alert('That is already the email on this account. Nothing was changed.'); return; }
+  var taken = 'Another account already uses ' + email + ', perhaps because they registered again. Nothing was changed.';
+  if (logins.some(function (u) { return String(u.email).toLowerCase() === email; })) { ui.alert(taken); return; }
+  if (ui.alert('Please check the spelling', name + '\n\nFrom: ' + m.email + '\nTo: ' + email + '\n\nIs this right?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  try { authApi('put', 'admin/users/' + m.id, { email: email, email_confirm: true }); }
+  catch (e) { ui.alert(/email_exists|already been registered/i.test(e.body || '') ? taken : 'The email was not changed. ' + e.message); return; }
+  refreshMembers();
+  ui.alert('Done. ' + name + ' now signs in with ' + email + '.\n\nThe password is the same as before. If they forgot it, they can tap "Forgot your password?" on the sign-in screen and type the new email.');
 }
 
 // ---------- announcements ----------
