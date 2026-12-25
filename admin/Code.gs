@@ -22,8 +22,8 @@
  *    Tick "Delete post?" and choose "Delete ticked posts" to remove the post, or tick "Dismiss?" and choose
  *    "Dismiss ticked reports" if the post is fine. Either way the member who reported it no longer sees it.
  *  - Our team account: choose "Choose the Our team account" and type the email of the app account you post with.
- *    Its posts show the "Our team" badge on both walls, and only it can add a short video or GIF.
- *  - Storage tab: how much of the free space is used (videos and GIFs: 1 GB, database: 500 MB). Checked every
+ *    Its posts show the "Our team" badge on both walls, and only it can add a photo, short video or GIF.
+ *  - Storage tab: how much of the free space is used (photos, videos and GIFs: 1 GB, database: 500 MB). Checked every
  *    10 minutes; you get an email (once a day) when either passes 80%. Videos and GIFs older than 6 months are
  *    removed by themselves (the text of the post stays), and so are clips of deleted posts.
  *  - Settings tab: the app's time zone (for the daily verse, monthly theme and reminders). Change it,
@@ -144,7 +144,7 @@ function refreshPosts() {
     });
     clearBody(sh);
     var rows = posts.filter(function (p) { return p.kind === pair[1]; }).map(function (p) {
-      var row = [ticked[p.id] === true, fmt(p.created_at), p.user_id === ourTeam ? 'Our team' : ((p.author && p.author.name) || '?') + (team[p.user_id] ? ' (team)' : ''), p.user_id === ourTeam ? 'Our team badge' : p.anon ? 'Anonymous' : 'Name', p.text + (p.media_kind === 'video' ? '  [video]' : p.media_kind === 'gif' ? '  [GIF]' : ''), (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
+      var row = [ticked[p.id] === true, fmt(p.created_at), p.user_id === ourTeam ? 'Our team' : ((p.author && p.author.name) || '?') + (team[p.user_id] ? ' (team)' : ''), p.user_id === ourTeam ? 'Our team badge' : p.anon ? 'Anonymous' : 'Name', p.text + (p.media_kind === 'video' ? '  [video]' : p.media_kind === 'gif' ? '  [GIF]' : p.media_kind === 'image' ? '  [photo]' : ''), (p.reactions && p.reactions[0] ? p.reactions[0].count : 0), p.id];
       if (prayer) row.push(p.extra_prayers || 0);
       return row;
     });
@@ -657,7 +657,7 @@ function refreshStorageMenu() { tidyMedia(); refreshStorage(); SpreadsheetApp.ge
 function refreshStorage() {
   var u = api('post', 'rpc/admin_storage', {}); u = u[0] || u;
   var mb = function (b) { return (b / 1048576).toFixed(1) + ' MB'; };
-  var rows = [['Videos and GIFs (' + u.media_files + ' files)', Number(u.media_bytes), MEDIA_LIMIT], ['Database (posts, journals, members)', Number(u.db_bytes), DB_LIMIT]];
+  var rows = [['Photos, videos and GIFs (' + u.media_files + ' files)', Number(u.media_bytes), MEDIA_LIMIT], ['Database (posts, journals, members)', Number(u.db_bytes), DB_LIMIT]];
   var sh = sheet('Storage'); clearBody(sh);
   var warn = [];
   var out = rows.map(function (r) {

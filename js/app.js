@@ -1,5 +1,6 @@
 // Gratitude app: main screens. Design follows the approved prototype.
 import { LIMIT, MONTHS, THEMES12, AMB, FIG, FIGCOL, sym, ic, LOGO, scene, STK, WORDS, stkSVG } from './content.js';
+import { linkify } from './links.js';
 import { Snd } from './sound.js';
 import { prepareClip, shrinkVideo, sizeMB } from './media.js';
 import { tr, setLang, getLang, LANGS, themeName, promptFor, monthName, figName, ambName, ambSnd, ambNod, wordName, refFor, BIBLE, locale, capFirst, dayMonth } from './i18n.js';
@@ -331,7 +332,7 @@ const mediaURL = path => sb.storage.from('team-media').getPublicUrl(path).data.p
 function mediaHTML(p){
   if (!p.media_path) return '';
   const src = esc(mediaURL(p.media_path));
-  if (/\.gif$/.test(p.media_path)) return `<div class="pmedia"><img src="${src}" alt="" loading="lazy"></div>`;
+  if (p.media_kind === 'image' || /\.(gif|jpg|png|webp)$/.test(p.media_path)) return `<div class="pmedia"><img src="${src}" alt="" loading="lazy"></div>`;
   if (p.media_kind === 'gif') return `<div class="pmedia"><video src="${src}" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video></div>`;
   return `<div class="pmedia"><video src="${src}#t=0.1" controls playsinline preload="metadata"></video></div>`;
 }
@@ -344,7 +345,7 @@ function postHTML(p, kind){
     ? `<div class="acts"><button class="react pray ${p.reacted?'on':''}" data-react="${p.id}" data-kind="prayer" aria-pressed="${p.reacted}">${ic('hands')}${tr('{n} prayed', { n:p.reactions })}</button></div>`
     : '';
   const more = p.mine ? '' : `<button class="more" data-more="${p.id}" data-kind="${kind}"${team?' data-team="1"':''} aria-label="${tr('More options')}">${DOTS}</button>`;
-  return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${esc(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
+  return `<article class="post${team?' team':''}"><div class="who">${team?`<div class="av teamav">${TEAM_LOGO}</div>`:avatarHTML(person)}<div><b>${who}</b><small>${ago(p.ts)}</small></div>${left}${more}</div><p>${linkify(p.text)}</p>${mediaHTML(p)}${acts}</article>`;
 }
 // ---------- report a post, hide a member (Google Play asks for both) ----------
 const DOTS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
@@ -537,7 +538,7 @@ async function exportJournal(){
 // ---------- composing ----------
 function compose(kind){
   const t = today(), isP = kind === 'prayer', team = S.isTeam;
-  const teamBits = team ? `<div class="clip" id="clip"><input type="file" id="cf" accept="video/*,image/gif" hidden><button class="btn soft" id="cadd" type="button">${ic('plus')} ${tr('Add a video or GIF')}</button><p class="small">${tr('Up to 30 seconds. Big clips are made smaller for you (5 MB at most).')}</p></div>` : `<label class="toggle">${tr('Post anonymously')}<input type="checkbox" id="an"></label>`;
+  const teamBits = team ? `<div class="clip" id="clip"><input type="file" id="cf" accept="image/*,video/*" hidden><button class="btn soft" id="cadd" type="button">${ic('plus')} ${tr('Add a photo, video or GIF')}</button><p class="small">${tr('Videos up to 30 seconds. Big photos and clips are made smaller for you.')}</p></div>` : `<label class="toggle">${tr('Post anonymously')}<input type="checkbox" id="an"></label>`;
   openSheet(`<h3>${tr(isP?'Add a prayer':'Give thanks')}</h3>${team?`<p class="asteam">${tr('Posting as')} ${teamName()}</p>`:''}<p class="small" style="margin:0 0 10px">${isP?tr('Your request stays on the wall for 90 days.'):`${tr('{month}’s theme is {theme}.', { month:getLang()==='en' ? capFirst(t.month) : t.month, theme:t.theme })} ${t.prompt}`}</p><textarea id="ct" maxlength="400" placeholder="${tr(isP?'What can we pray for?':'I am grateful for…')}"></textarea><div class="count" id="cc">0 / ${LIMIT}</div>${teamBits}<p class="err" id="cerr" role="alert"></p><div class="row"><button class="btn ghost" data-close>${tr('Cancel')}</button><button class="btn" id="cs" style="flex:1" disabled>${tr(isP?'Post prayer':'Share gratitude')}</button></div>`);
   const ta = $('#ct'), cc = $('#cc'), b = $('#cs'), err = $('#cerr');
   let clip = null, clipBusy = false; // clip: what prepareClip gave back
@@ -545,7 +546,7 @@ function compose(kind){
   ta.oninput = check;
   if (team){
     const box = $('#clip'), inp = $('#cf');
-    const showAdd = () => { box.innerHTML = ''; box.append(inp); box.insertAdjacentHTML('beforeend', `<button class="btn soft" id="cadd" type="button">${ic('plus')} ${tr('Add a video or GIF')}</button><p class="small">${tr('Up to 30 seconds. Big clips are made smaller for you (5 MB at most).')}</p>`); $('#cadd').onclick = () => inp.click(); };
+    const showAdd = () => { box.innerHTML = ''; box.append(inp); box.insertAdjacentHTML('beforeend', `<button class="btn soft" id="cadd" type="button">${ic('plus')} ${tr('Add a photo, video or GIF')}</button><p class="small">${tr('Videos up to 30 seconds. Big photos and clips are made smaller for you.')}</p>`); $('#cadd').onclick = () => inp.click(); };
     $('#cadd').onclick = () => inp.click();
     inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if (!f) return; err.textContent = '';
@@ -554,7 +555,7 @@ function compose(kind){
       try {
         clip = await prepareClip(f, pc => { const el = $('#cprog'); if (el) el.textContent = tr('Getting your clip ready…') + ' ' + pc + '%'; });
         const url = clip.blob ? URL.createObjectURL(clip.blob) : clip.el.src;
-        const view = clip.ext === 'gif' ? `<img src="${url}" alt="">` : `<video src="${url}" ${clip.kind==='gif'?'autoplay loop':'controls'} muted playsinline></video>`;
+        const view = (clip.type || '').startsWith('image/') ? `<img src="${url}" alt="">` : `<video src="${url}" ${clip.kind==='gif'?'autoplay loop':'controls'} muted playsinline></video>`;
         const info = clip.needsShrink ? tr('{s} seconds · it will be made smaller when you share (keep this screen open)', { s:Math.round(clip.secs) })
           : (clip.secs ? tr('{s} seconds', { s:Math.round(clip.secs) }) + ' · ' : '') + sizeMB(clip.blob.size) + ' MB';
         box.innerHTML = `<div class="pmedia">${view}</div><div class="row" style="justify-content:space-between"><span class="small">${info}</span><button class="btn ghost" id="crm" type="button">${tr('Remove clip')}</button></div>`; box.prepend(inp);

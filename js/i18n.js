@@ -383,3 +383,8 @@ add('This GIF is bigger than 5 MB. Please choose a smaller one.', 'Este GIF pesa
 add('The clip could not be played to make it smaller. Please tap Share again.', 'No se pudo reproducir el clip para reducirlo. Toca Compartir otra vez.', 'Le clip n’a pas pu être lu pour l’alléger. Touche Partager à nouveau.');
 add('The clip could not be made smaller on this phone. Please choose a shorter clip.', 'No se pudo reducir el clip en este teléfono. Elige un clip más corto.', 'Le clip n’a pas pu être allégé sur ce téléphone. Choisis un clip plus court.');
 add('Only our team can add videos.', 'Solo nuestro equipo puede añadir videos.', 'Seule notre équipe peut ajouter des vidéos.');
+add('Add a photo, video or GIF', 'Añadir una foto, un video o un GIF', 'Ajouter une photo, une vidéo ou un GIF');
+add('Videos up to 30 seconds. Big photos and clips are made smaller for you.', 'Videos de hasta 30 segundos. Las fotos y clips grandes se reducen por ti.', 'Vidéos jusqu’à 30 secondes. Les grosses photos et vidéos sont allégées pour toi.');
+add('Please choose a photo, a video or a GIF.', 'Elige una foto, un video o un GIF.', 'Choisis une photo, une vidéo ou un GIF.');
+add('This photo can’t be opened here. Please choose a JPG or PNG photo.', 'Esta foto no se puede abrir aquí. Elige una foto JPG o PNG.', 'Cette photo ne s’ouvre pas ici. Choisis une photo JPG ou PNG.');
+add('This photo is too big. Please choose a smaller one.', 'Esta foto es demasiado grande. Elige una más pequeña.', 'Cette photo est trop lourde. Choisis-en une plus légère.');
