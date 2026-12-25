@@ -72,6 +72,7 @@ main{padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
 .post{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:10px}
 .who{display:flex;gap:10px;align-items:center;font-size:14px}.who .av{width:36px;height:36px;flex:none}.who b{display:block}.who small{color:var(--mute);font-size:13px}
 .post p{margin:10px 0 6px;overflow-wrap:anywhere;white-space:pre-line}
+.post p a{color:light-dark(#7d4aa8,#c9a3ec);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 .acts{display:flex;align-items:center;gap:4px;margin:0 -8px -8px}
 .react{display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:999px;font-weight:700;font-size:14px;color:var(--mute)}
 .react svg{width:22px;height:22px}
