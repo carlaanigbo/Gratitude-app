@@ -46,7 +46,7 @@ alter table public.posts add column if not exists media_kind text;
 do $$ begin
   alter table public.posts add constraint posts_media_ok check (
     (media_path is null and media_kind is null) or
-    (media_kind in ('video','gif') and media_path ~ '^[a-z0-9-]{8,64}\.(mp4|webm|gif)$'));
+    (media_kind in ('video','gif','image') and media_path ~ '^[a-z0-9-]{8,64}\.(mp4|webm|gif|jpg|png|webp)$'));
 exception when duplicate_object then null; end $$;
 
 -- Only the "Our team" account may add a clip; its posts are never anonymous.
@@ -66,9 +66,9 @@ create trigger posts_media_guard before insert on public.posts for each row exec
 -- ---------- Storage: the "team-media" folder ----------
 -- 5 MB per file at most, video or GIF only. Anyone with the link can watch (members see it in the app).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('team-media', 'team-media', true, 5242880, array['video/mp4','video/webm','image/gif'])
+values ('team-media', 'team-media', true, 5242880, array['video/mp4','video/webm','image/gif','image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public = true, file_size_limit = 5242880,
-  allowed_mime_types = array['video/mp4','video/webm','image/gif'];
+  allowed_mime_types = array['video/mp4','video/webm','image/gif','image/jpeg','image/png','image/webp'];
 
 -- Bytes used by videos and GIFs.
 create or replace function public.team_media_bytes()

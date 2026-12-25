@@ -9,7 +9,8 @@ const SIDE = 640;                            // longest side of a shrunk video, 
 // Errors carry English text; the app translates them with tr().
 const fail = msg => { const e = new Error(msg); e.friendly = true; return e; };
 const baseType = t => String(t || '').split(';')[0].trim();
-const extOf = t => ({ 'video/mp4':'mp4', 'video/webm':'webm', 'image/gif':'gif' })[baseType(t)];
+const extOf = t => ({ 'video/mp4':'mp4', 'video/webm':'webm', 'image/gif':'gif', 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp' })[baseType(t)];
+const PHOTO_SIDE = 1600, PHOTO_KEEP = 1.5 * 1024 * 1024; // photos are made smaller when bigger than this
 
 function recorderType(audio){
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return null;
@@ -34,7 +35,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 export async function prepareClip(file, onProgress){
   const type = baseType(file.type);
   if (type === 'image/gif' || /\.gif$/i.test(file.name || '')) return prepareGif(file, onProgress);
-  if (!type.startsWith('video/') && !/\.(mp4|mov|m4v|webm)$/i.test(file.name || '')) throw fail('Please choose a video or a GIF.');
+  if (type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')) return preparePhoto(file);
+  if (!type.startsWith('video/') && !/\.(mp4|mov|m4v|webm)$/i.test(file.name || '')) throw fail('Please choose a photo, a video or a GIF.');
   const el = document.createElement('video');
   el.preload = 'auto'; el.playsInline = true; el.setAttribute('playsinline', ''); el.muted = true;
   el.src = URL.createObjectURL(file);
@@ -47,6 +49,25 @@ export async function prepareClip(file, onProgress){
   if (!recorderType(true)) throw fail(file.size > MAX_BYTES ? 'This clip is bigger than 5 MB and this browser can’t make it smaller. Please choose a shorter clip.' : 'Please choose an MP4 video.');
   if (!secs) throw fail('This video can’t be opened here. Please try another one (MP4 works best).');
   return { ...base, needsShrink:true, file };
+}
+
+// ---------- photo: kept as it is when small, otherwise made smaller (1600 px, JPEG) ----------
+async function preparePhoto(file){
+  const type = baseType(file.type);
+  const url = URL.createObjectURL(file);
+  const img = new Image(); img.decoding = 'async';
+  try { img.src = url; await img.decode(); }
+  catch(e){ URL.revokeObjectURL(url); throw fail('This photo can’t be opened here. Please choose a JPG or PNG photo.'); }
+  const w0 = img.naturalWidth, h0 = img.naturalHeight;
+  if (extOf(type) && file.size <= PHOTO_KEEP && Math.max(w0, h0) <= 2400){ URL.revokeObjectURL(url); return { blob:file, type, ext:extOf(type), kind:'image', secs:0, w:w0, h:h0 }; }
+  const s = Math.min(1, PHOTO_SIDE / Math.max(w0, h0)), w = Math.round(w0 * s), h = Math.round(h0 * s);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h); // the browser has already turned it the right way up
+  URL.revokeObjectURL(url);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  if (!blob) throw fail('This photo can’t be opened here. Please choose a JPG or PNG photo.');
+  if (blob.size > MAX_BYTES) throw fail('This photo is too big. Please choose a smaller one.');
+  return { blob, type:'image/jpeg', ext:'jpg', kind:'image', secs:0, w, h };
 }
 
 // ---------- GIF to a small looping video ----------
